@@ -1,0 +1,13 @@
+CLAUDE.md
+.claude/
+.specify/
+specs/
+docs/*
+!docs/ARCHITECTURE.md
+
+.env
+.env.*
+.DS_Store
+.vscode/
+.idea/
+build/
