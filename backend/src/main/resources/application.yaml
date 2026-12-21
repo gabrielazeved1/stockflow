@@ -13,6 +13,9 @@ spring:
   docker:
     compose:
       lifecycle-management: start-only
+  web:
+    locale: pt_BR
+    locale-resolver: fixed
   data:
     web:
       pageable:
