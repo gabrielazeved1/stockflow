@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -69,13 +70,13 @@ class ProblemDetailsHandlerTests {
     }
 
     @Test
-    void shouldHideInternalDetailsOnUnexpectedError() {
+    void shouldHideInternalDetailsOnUnexpectedError() throws Exception {
         var result = mvc.get().uri("/probe/unexpected").exchange();
 
         assertThat(result).hasStatus(HttpStatus.INTERNAL_SERVER_ERROR);
         assertThat(result).hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON);
         assertThat(result).bodyJson().extractingPath("$.type").isEqualTo("/problems/internal-error");
-        assertThat(result.getResponse().getContentAsString())
+        assertThat(result.getResponse().getContentAsString(StandardCharsets.UTF_8))
                 .doesNotContain("segredo")
                 .doesNotContain("IllegalStateException")
                 .doesNotContain("at com.stockflow");
