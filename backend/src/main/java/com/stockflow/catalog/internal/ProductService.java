@@ -1,0 +1,61 @@
+package com.stockflow.catalog.internal;
+
+import com.stockflow.catalog.ProductCreated;
+import com.stockflow.shared.DomainException;
+import com.stockflow.shared.DuplicateResourceException;
+import com.stockflow.shared.ProblemType;
+import com.stockflow.shared.ResourceNotFoundException;
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.Map;
+import org.hibernate.exception.ConstraintViolationException;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+class ProductService {
+
+    private static final String SKU_UNIQUE_CONSTRAINT = "products_sku_key";
+
+    private final ProductRepository products;
+    private final ApplicationEventPublisher events;
+
+    ProductService(ProductRepository products, ApplicationEventPublisher events) {
+        this.products = products;
+        this.events = events;
+    }
+
+    @Transactional
+    ProductResponse create(CreateProductRequest request) {
+        var minQuantity = request.minQuantity() == null ? BigDecimal.ZERO : request.minQuantity();
+        if (!request.unit().accepts(minQuantity)) {
+            throw new DomainException(ProblemType.VALIDATION_ERROR, "Quantidade mínima inválida para a unidade",
+                    Map.of("errors", List.of(Map.of("field", "minQuantity",
+                            "message", "não respeita as casas decimais da unidade " + request.unit()))));
+        }
+
+        var product = new Product(request.sku(), request.name(), request.unit(), minQuantity);
+        try {
+            products.saveAndFlush(product);
+        } catch (DataIntegrityViolationException ex) {
+            if (ex.getCause() instanceof ConstraintViolationException violation
+                    && SKU_UNIQUE_CONSTRAINT.equals(violation.getConstraintName())) {
+                throw new DuplicateResourceException("Já existe um produto com o SKU " + product.getSku());
+            }
+            throw ex;
+        }
+
+        // listener síncrono no inventory cria o saldo zero nesta mesma transação
+        events.publishEvent(new ProductCreated(product.getId()));
+        return ProductResponse.from(product);
+    }
+
+    @Transactional(readOnly = true)
+    ProductResponse get(long id) {
+        return products.findById(id)
+                .map(ProductResponse::from)
+                .orElseThrow(() -> new ResourceNotFoundException("Produto " + id + " não encontrado"));
+    }
+}
