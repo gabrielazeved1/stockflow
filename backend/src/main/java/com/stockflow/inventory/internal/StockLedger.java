@@ -32,6 +32,26 @@ class StockLedger {
                 .optional();
     }
 
+    // serializa requisições com a mesma chave do mesmo usuário até o fim da transação (research R4)
+    void lockIdempotencyKey(long userId, String key) {
+        jdbc.sql("SELECT pg_advisory_xact_lock(hashtextextended(:key, :userId))")
+                .param("key", key)
+                .param("userId", userId)
+                .query()
+                .listOfRows();
+    }
+
+    Optional<StoredMovement> findByKey(long userId, String key) {
+        return jdbc.sql("""
+                SELECT m.*, p.sku FROM stock_movements m JOIN products p ON p.id = m.product_id
+                WHERE m.created_by = :userId AND m.idempotency_key = :key
+                """)
+                .param("userId", userId)
+                .param("key", key)
+                .query((rs, rowNum) -> new StoredMovement(map(rs, rowNum), rs.getString("sku")))
+                .optional();
+    }
+
     BigDecimal currentBalance(long productId) {
         return jdbc.sql("SELECT quantity FROM inventory_balances WHERE product_id = :productId")
                 .param("productId", productId)
@@ -80,6 +100,9 @@ class StockLedger {
                 rs.getString("request_hash"),
                 rs.getLong("created_by"),
                 rs.getTimestamp("occurred_at").toInstant());
+    }
+
+    record StoredMovement(MovementRecord movement, String sku) {
     }
 
     record NewMovement(

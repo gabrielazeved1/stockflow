@@ -13,6 +13,7 @@ import com.stockflow.shared.ProblemType;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
+import java.util.function.LongFunction;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -30,41 +31,60 @@ class MovementService {
     }
 
     @Transactional
-    MovementResponse recordInbound(InboundRequest request, String idempotencyKey) {
-        var product = lockActiveProduct(request.productId());
-        requireQuantityForUnit(product, request.quantity());
-        requireReasonOf(MovementType.INBOUND, request.reason());
-        boolean purchase = request.reason() == MovementReason.PURCHASE;
-        if (purchase != (request.unitCost() != null)) {
-            throw invalid("unitCost", purchase ? "é obrigatório em compras" : "só é permitido em compras");
-        }
+    RecordedMovement recordInbound(InboundRequest request, String idempotencyKey) {
+        var hash = RequestFingerprint.of(MovementType.INBOUND, request.productId(), request.quantity(),
+                request.reason(), request.unitCost(), request.notes());
+        return replayOrRecord(idempotencyKey, hash, userId -> {
+            var product = lockActiveProduct(request.productId());
+            requireQuantityForUnit(product, request.quantity());
+            requireReasonOf(MovementType.INBOUND, request.reason());
+            boolean purchase = request.reason() == MovementReason.PURCHASE;
+            if (purchase != (request.unitCost() != null)) {
+                throw invalid("unitCost", purchase ? "é obrigatório em compras" : "só é permitido em compras");
+            }
 
-        var after = ledger.applyDelta(product.id(), request.quantity())
-                .orElseThrow(() -> new IllegalStateException("saldo ausente para o produto " + product.id()));
-        var hash = RequestFingerprint.of(MovementType.INBOUND, product.id(), request.quantity(), request.reason(),
-                request.unitCost(), request.notes());
-        var movement = ledger.insertMovement(new NewMovement(product.id(), MovementType.INBOUND, request.reason(),
-                request.quantity(), after.subtract(request.quantity()), after, null, request.unitCost(),
-                request.notes(), idempotencyKey, hash, currentUser.id()));
-        return MovementResponse.from(movement, product.sku());
+            var after = ledger.applyDelta(product.id(), request.quantity())
+                    .orElseThrow(() -> new IllegalStateException("saldo ausente para o produto " + product.id()));
+            var movement = ledger.insertMovement(new NewMovement(product.id(), MovementType.INBOUND,
+                    request.reason(), request.quantity(), after.subtract(request.quantity()), after, null,
+                    request.unitCost(), request.notes(), idempotencyKey, hash, userId));
+            return MovementResponse.from(movement, product.sku());
+        });
     }
 
     @Transactional
-    MovementResponse recordOutbound(OutboundRequest request, String idempotencyKey) {
-        var product = lockActiveProduct(request.productId());
-        requireQuantityForUnit(product, request.quantity());
-        requireReasonOf(MovementType.OUTBOUND, request.reason());
+    RecordedMovement recordOutbound(OutboundRequest request, String idempotencyKey) {
+        var hash = RequestFingerprint.of(MovementType.OUTBOUND, request.productId(), request.quantity(),
+                request.reason(), null, request.notes());
+        return replayOrRecord(idempotencyKey, hash, userId -> {
+            var product = lockActiveProduct(request.productId());
+            requireQuantityForUnit(product, request.quantity());
+            requireReasonOf(MovementType.OUTBOUND, request.reason());
 
-        var delta = request.quantity().negate();
-        var after = ledger.applyDelta(product.id(), delta)
-                .orElseThrow(() -> new InsufficientStockException(product.sku(),
-                        ledger.currentBalance(product.id()), request.quantity()));
-        var hash = RequestFingerprint.of(MovementType.OUTBOUND, product.id(), request.quantity(), request.reason(),
-                null, request.notes());
-        var movement = ledger.insertMovement(new NewMovement(product.id(), MovementType.OUTBOUND, request.reason(),
-                delta, after.subtract(delta), after, null, null, request.notes(), idempotencyKey, hash,
-                currentUser.id()));
-        return MovementResponse.from(movement, product.sku());
+            var delta = request.quantity().negate();
+            var after = ledger.applyDelta(product.id(), delta)
+                    .orElseThrow(() -> new InsufficientStockException(product.sku(),
+                            ledger.currentBalance(product.id()), request.quantity()));
+            var movement = ledger.insertMovement(new NewMovement(product.id(), MovementType.OUTBOUND,
+                    request.reason(), delta, after.subtract(delta), after, null, null, request.notes(),
+                    idempotencyKey, hash, userId));
+            return MovementResponse.from(movement, product.sku());
+        });
+    }
+
+    // a chave é resolvida antes de qualquer regra, assim o reenvio devolve o original mesmo sem saldo ou com produto inativo
+    private RecordedMovement replayOrRecord(String key, String hash, LongFunction<MovementResponse> record) {
+        long userId = currentUser.id();
+        ledger.lockIdempotencyKey(userId, key);
+        var existing = ledger.findByKey(userId, key);
+        if (existing.isPresent()) {
+            var stored = existing.get();
+            if (!stored.movement().requestHash().equals(hash)) {
+                throw new IdempotencyKeyReusedException(key);
+            }
+            return new RecordedMovement(MovementResponse.from(stored.movement(), stored.sku()), true);
+        }
+        return new RecordedMovement(record.apply(userId), false);
     }
 
     private ProductSnapshot lockActiveProduct(long productId) {
