@@ -11,6 +11,7 @@ import com.stockflow.support.TestUsers.TestUser;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -53,6 +54,77 @@ class InventoryConcurrencyTests {
         assertThat(countStatus(responses, 201)).as(responses.toString()).isEqualTo(20);
         assertThat(balance(productId)).isEqualByComparingTo("20");
         assertContinuousChain(productId, BigDecimal.ZERO, new BigDecimal("20"), 20);
+    }
+
+    @Test
+    void ct01ShouldAcceptTwoSimultaneousOutboundsWhenStockCoversBoth() throws Exception {
+        var productId = productWithStock(2);
+
+        var responses = ConcurrentRequests.fire(2, i -> outboundOfOne(productId));
+
+        assertThat(countStatus(responses, 201)).as(responses.toString()).isEqualTo(2);
+        assertThat(balance(productId)).isEqualByComparingTo("0");
+        assertContinuousChain(productId, BigDecimal.ZERO, BigDecimal.ZERO, 3);
+    }
+
+    @Test
+    void ct02ShouldAcceptOnlyOneOutboundWhenStockCoversOne() throws Exception {
+        var productId = productWithStock(1);
+
+        var responses = ConcurrentRequests.fire(2, i -> outboundOfOne(productId));
+
+        assertThat(countStatus(responses, 201)).as(responses.toString()).isEqualTo(1);
+        assertThat(countStatus(responses, 422)).isEqualTo(1);
+        assertThat(balance(productId)).isEqualByComparingTo("0");
+        assertContinuousChain(productId, BigDecimal.ZERO, BigDecimal.ZERO, 2);
+    }
+
+    @Test
+    void ct03ShouldNeverSellMoreThanTheStock() throws Exception {
+        var productId = productWithStock(10);
+
+        var responses = ConcurrentRequests.fire(50, i -> outboundOfOne(productId));
+
+        assertThat(countStatus(responses, 201)).as(responses.toString()).isEqualTo(10);
+        assertThat(countStatus(responses, 422)).isEqualTo(40);
+        assertThat(responses).filteredOn(r -> r.status() == 422)
+                .allSatisfy(r -> assertThat(r.body()).contains("/problems/insufficient-stock"));
+        assertThat(balance(productId)).isEqualByComparingTo("0");
+        assertContinuousChain(productId, BigDecimal.ZERO, BigDecimal.ZERO, 11);
+    }
+
+    @Test
+    void ct04ShouldKeepBalanceConsistentWithMixedMovements() throws Exception {
+        var productId = productWithStock(10);
+
+        // índices pares são entradas e ímpares são saídas
+        var responses = ConcurrentRequests.fire(40, i -> i % 2 == 0
+                ? movement("inbound", "{\"productId\": %d, \"quantity\": 1, \"reason\": \"CUSTOMER_RETURN\"}"
+                        .formatted(productId))
+                : outboundOfOne(productId));
+
+        var inbound = IntStream.range(0, 40).filter(i -> i % 2 == 0).mapToObj(responses::get).toList();
+        var outbound = IntStream.range(0, 40).filter(i -> i % 2 == 1).mapToObj(responses::get).toList();
+        assertThat(countStatus(inbound, 201)).as(inbound.toString()).isEqualTo(20);
+        assertThat(countStatus(outbound, 201) + countStatus(outbound, 422)).as(outbound.toString()).isEqualTo(20);
+
+        var acceptedOutbound = countStatus(outbound, 201);
+        var expected = BigDecimal.valueOf(10 + 20 - acceptedOutbound);
+        assertThat(balance(productId)).isEqualByComparingTo(expected);
+        assertContinuousChain(productId, BigDecimal.ZERO, expected, 1 + 20 + (int) acceptedOutbound);
+    }
+
+    private long productWithStock(int quantity) {
+        var productId = products.create("UN");
+        movement("inbound", "{\"productId\": %d, \"quantity\": %d, \"reason\": \"CUSTOMER_RETURN\"}"
+                .formatted(productId, quantity))
+                .retrieve()
+                .toBodilessEntity();
+        return productId;
+    }
+
+    private RestClient.RequestHeadersSpec<?> outboundOfOne(long productId) {
+        return movement("outbound", "{\"productId\": %d, \"quantity\": 1, \"reason\": \"SALE\"}".formatted(productId));
     }
 
     private RestClient.RequestHeadersSpec<?> movement(String kind, String json) {
