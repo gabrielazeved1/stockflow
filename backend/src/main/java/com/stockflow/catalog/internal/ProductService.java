@@ -1,6 +1,8 @@
 package com.stockflow.catalog.internal;
 
+import com.stockflow.catalog.ProductCatalog;
 import com.stockflow.catalog.ProductCreated;
+import com.stockflow.catalog.ProductSnapshot;
 import com.stockflow.shared.DomainException;
 import com.stockflow.shared.DuplicateResourceException;
 import com.stockflow.shared.ProblemType;
@@ -12,10 +14,11 @@ import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-class ProductService {
+class ProductService implements ProductCatalog {
 
     private static final String SKU_UNIQUE_CONSTRAINT = "products_sku_key";
 
@@ -56,6 +59,19 @@ class ProductService {
     ProductResponse get(long id) {
         return products.findById(id)
                 .map(ProductResponse::from)
-                .orElseThrow(() -> new ResourceNotFoundException("Produto " + id + " não encontrado"));
+                .orElseThrow(() -> notFound(id));
+    }
+
+    // mandatory porque o lock só vale dentro da transação da movimentação
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public ProductSnapshot lockForMovement(long id) {
+        return products.findForShareById(id)
+                .map(p -> new ProductSnapshot(p.getId(), p.getSku(), p.getUnit(), p.isActive()))
+                .orElseThrow(() -> notFound(id));
+    }
+
+    private static ResourceNotFoundException notFound(long id) {
+        return new ResourceNotFoundException("Produto " + id + " não encontrado");
     }
 }
