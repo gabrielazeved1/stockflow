@@ -32,6 +32,13 @@ class StockLedger {
                 .optional();
     }
 
+    BigDecimal currentBalance(long productId) {
+        return jdbc.sql("SELECT quantity FROM inventory_balances WHERE product_id = :productId")
+                .param("productId", productId)
+                .query(BigDecimal.class)
+                .single();
+    }
+
     MovementRecord insertMovement(NewMovement movement) {
         // clock_timestamp() e não now(), que é o início da transação e quebraria a ordem sob disputa
         return jdbc.sql("""

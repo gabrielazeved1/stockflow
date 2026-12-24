@@ -49,6 +49,24 @@ class MovementService {
         return MovementResponse.from(movement, product.sku());
     }
 
+    @Transactional
+    MovementResponse recordOutbound(OutboundRequest request, String idempotencyKey) {
+        var product = lockActiveProduct(request.productId());
+        requireQuantityForUnit(product, request.quantity());
+        requireReasonOf(MovementType.OUTBOUND, request.reason());
+
+        var delta = request.quantity().negate();
+        var after = ledger.applyDelta(product.id(), delta)
+                .orElseThrow(() -> new InsufficientStockException(product.sku(),
+                        ledger.currentBalance(product.id()), request.quantity()));
+        var hash = RequestFingerprint.of(MovementType.OUTBOUND, product.id(), request.quantity(), request.reason(),
+                null, request.notes());
+        var movement = ledger.insertMovement(new NewMovement(product.id(), MovementType.OUTBOUND, request.reason(),
+                delta, after.subtract(delta), after, null, null, request.notes(), idempotencyKey, hash,
+                currentUser.id()));
+        return MovementResponse.from(movement, product.sku());
+    }
+
     private ProductSnapshot lockActiveProduct(long productId) {
         var product = catalog.lockForMovement(productId);
         if (!product.active()) {

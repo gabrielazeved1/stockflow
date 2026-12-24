@@ -28,6 +28,13 @@ class MovementController {
         return created(service.recordInbound(request, key));
     }
 
+    @PostMapping("/outbound")
+    ResponseEntity<MovementResponse> outbound(
+            @RequestHeader("Idempotency-Key") @Size(max = 64) @Pattern(regexp = "^[A-Za-z0-9_-]+$") String key,
+            @Valid @RequestBody OutboundRequest request) {
+        return created(service.recordOutbound(request, key));
+    }
+
     private static ResponseEntity<MovementResponse> created(MovementResponse movement) {
         var location = ServletUriComponentsBuilder.fromCurrentContextPath()
                 .path("/api/v1/stock-movements/{id}")
