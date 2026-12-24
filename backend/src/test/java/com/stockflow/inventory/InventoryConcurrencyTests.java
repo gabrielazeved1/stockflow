@@ -114,6 +114,26 @@ class InventoryConcurrencyTests {
         assertContinuousChain(productId, BigDecimal.ZERO, expected, 1 + 20 + (int) acceptedOutbound);
     }
 
+    @Test
+    void ct05ShouldRegisterSimultaneousRetriesWithSameKeyOnlyOnce() throws Exception {
+        var productId = productWithStock(1);
+        var key = UUID.randomUUID().toString();
+        var body = "{\"productId\": %d, \"quantity\": 1, \"reason\": \"SALE\"}".formatted(productId);
+
+        // sem o lock da chave, a segunda falharia no saldo e receberia 422 em vez do reenvio (research R4)
+        var responses = ConcurrentRequests.fire(2, i -> operator.post().uri("/api/v1/stock-movements/outbound")
+                .contentType(MediaType.APPLICATION_JSON)
+                .header("Idempotency-Key", key)
+                .body(body));
+
+        assertThat(countStatus(responses, 201)).as(responses.toString()).isEqualTo(1);
+        assertThat(countStatus(responses, 200)).as(responses.toString()).isEqualTo(1);
+        assertThat(responses).extracting(r -> r.body().replaceAll(".*\"id\":(\\d+).*", "$1")).containsOnly(
+                responses.getFirst().body().replaceAll(".*\"id\":(\\d+).*", "$1"));
+        assertThat(balance(productId)).isEqualByComparingTo("0");
+        assertContinuousChain(productId, BigDecimal.ZERO, BigDecimal.ZERO, 2);
+    }
+
     private long productWithStock(int quantity) {
         var productId = products.create("UN");
         movement("inbound", "{\"productId\": %d, \"quantity\": %d, \"reason\": \"CUSTOMER_RETURN\"}"
