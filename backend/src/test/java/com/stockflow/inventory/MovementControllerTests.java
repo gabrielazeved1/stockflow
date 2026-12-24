@@ -32,6 +32,7 @@ import org.springframework.test.web.servlet.request.RequestPostProcessor;
 class MovementControllerTests {
 
     private static final String INBOUND = "/api/v1/stock-movements/inbound";
+    private static final String OUTBOUND = "/api/v1/stock-movements/outbound";
 
     @Autowired
     private MockMvcTester mvc;
@@ -162,6 +163,108 @@ class MovementControllerTests {
 
         assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
         assertThat(result).bodyJson().extractingPath("$.type").isEqualTo("/problems/validation-error");
+    }
+
+    @Test
+    void shouldRegisterOutboundAndDecreaseBalance() {
+        var productId = createProduct("UN");
+        stock(productId, "10");
+
+        var result = post(OUTBOUND, """
+                {"productId": %d, "quantity": 3, "reason": "SALE"}
+                """.formatted(productId));
+
+        assertThat(result).hasStatus(HttpStatus.CREATED);
+        assertThat(result).bodyJson().extractingPath("$.type").isEqualTo("OUTBOUND");
+        assertNumber(result, "$.quantityDelta", "-3");
+        assertNumber(result, "$.balanceBefore", "10");
+        assertNumber(result, "$.balanceAfter", "7");
+        assertThat(balance(productId)).isEqualByComparingTo("7");
+    }
+
+    @Test
+    void shouldRejectOutboundWhenStockIsInsufficient() {
+        var productId = createProduct("UN");
+        stock(productId, "5");
+
+        var result = post(OUTBOUND, """
+                {"productId": %d, "quantity": 6, "reason": "SALE"}
+                """.formatted(productId));
+
+        assertThat(result).hasStatus(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(result).bodyJson().extractingPath("$.type").isEqualTo("/problems/insufficient-stock");
+        assertNumber(result, "$.available", "5");
+        assertNumber(result, "$.requested", "6");
+        assertThat(balance(productId)).isEqualByComparingTo("5");
+        assertThat(movements(productId)).isEqualTo(1);
+    }
+
+    @Test
+    void shouldAcceptReturnToSupplierWithoutSupplier() {
+        var productId = createProduct("KG");
+        stock(productId, "2.5");
+
+        var result = post(OUTBOUND, """
+                {"productId": %d, "quantity": 0.75, "reason": "RETURN_TO_SUPPLIER"}
+                """.formatted(productId));
+
+        assertThat(result).hasStatus(HttpStatus.CREATED);
+        assertThat(balance(productId)).isEqualByComparingTo("1.75");
+    }
+
+    @Test
+    void shouldRejectInboundReasonOnOutbound() {
+        var productId = createProduct("UN");
+        stock(productId, "5");
+
+        var result = post(OUTBOUND, """
+                {"productId": %d, "quantity": 1, "reason": "PURCHASE"}
+                """.formatted(productId));
+
+        assertThat(result).hasStatus(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(result).bodyJson().extractingPath("$.type").isEqualTo("/problems/business-rule-violation");
+        assertThat(balance(productId)).isEqualByComparingTo("5");
+    }
+
+    @Test
+    void shouldRejectOutboundForInactiveProduct() {
+        var productId = createProduct("UN");
+        stock(productId, "5");
+        jdbc.sql("UPDATE products SET active = false WHERE id = :id").param("id", productId).update();
+
+        var result = post(OUTBOUND, """
+                {"productId": %d, "quantity": 1, "reason": "SALE"}
+                """.formatted(productId));
+
+        assertThat(result).hasStatus(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(result).bodyJson().extractingPath("$.type").isEqualTo("/problems/inactive-resource");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"0", "-2", "1.5"})
+    void shouldRejectInvalidOutboundQuantity(String quantity) {
+        var productId = createProduct("UN");
+        stock(productId, "5");
+
+        var result = post(OUTBOUND, """
+                {"productId": %d, "quantity": %s, "reason": "SALE"}
+                """.formatted(productId, quantity));
+
+        assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
+        assertThat(result).bodyJson().extractingPath("$.type").isEqualTo("/problems/validation-error");
+    }
+
+    private void stock(long productId, String quantity) {
+        assertThat(post(INBOUND, """
+                {"productId": %d, "quantity": %s, "reason": "CUSTOMER_RETURN"}
+                """.formatted(productId, quantity))).hasStatus(HttpStatus.CREATED);
+    }
+
+    private long movements(long productId) {
+        return jdbc.sql("SELECT count(*) FROM stock_movements WHERE product_id = :id")
+                .param("id", productId)
+                .query(Long.class)
+                .single();
     }
 
     private MvcTestResult post(String uri, String json) {
