@@ -34,13 +34,15 @@ class InventoryConcurrencyTests {
     private JdbcClient jdbc;
 
     private RestClient operator;
+    private RestClient manager;
     private TestProducts products;
 
     @BeforeEach
     void setUp() {
         var users = new TestUsers(jdbc);
         operator = client(users.operator());
-        products = new TestProducts(client(users.manager()), jdbc);
+        manager = client(users.manager());
+        products = new TestProducts(manager, jdbc);
     }
 
     @Test
@@ -132,6 +134,39 @@ class InventoryConcurrencyTests {
                 responses.getFirst().body().replaceAll(".*\"id\":(\\d+).*", "$1"));
         assertThat(balance(productId)).isEqualByComparingTo("0");
         assertContinuousChain(productId, BigDecimal.ZERO, BigDecimal.ZERO, 2);
+    }
+
+    @Test
+    void ct06ShouldAdjustOverTheBalanceInForceWhenRacingWithOutbounds() throws Exception {
+        var productId = productWithStock(10);
+
+        // contagem 100 nunca coincide com o saldo, então o ajuste é sempre aceito
+        var responses = ConcurrentRequests.fire(16, i -> i == 0
+                ? manager.post().uri("/api/v1/stock-movements/adjustments")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .header("Idempotency-Key", UUID.randomUUID().toString())
+                        .body("{\"productId\": %d, \"countedQuantity\": 100, \"justification\": \"contagem geral do estoque\"}"
+                                .formatted(productId))
+                : outboundOfOne(productId));
+
+        assertThat(responses.getFirst().status()).as(responses.getFirst().body()).isEqualTo(201);
+        var outbound = responses.subList(1, responses.size());
+        assertThat(countStatus(outbound, 201) + countStatus(outbound, 422)).as(outbound.toString()).isEqualTo(15);
+
+        var acceptedOutbound = (int) countStatus(outbound, 201);
+        var finalBalance = balance(productId);
+        assertThat(finalBalance).isNotNegative();
+        assertContinuousChain(productId, BigDecimal.ZERO, finalBalance, 1 + 1 + acceptedOutbound);
+
+        var adjustment = jdbc.sql("""
+                SELECT counted_quantity, balance_after FROM stock_movements
+                WHERE product_id = :id AND type = 'ADJUSTMENT'
+                """)
+                .param("id", productId)
+                .query((rs, n) -> List.of(rs.getBigDecimal(1), rs.getBigDecimal(2)))
+                .single();
+        assertThat(adjustment.get(0)).isEqualByComparingTo("100");
+        assertThat(adjustment.get(1)).isEqualByComparingTo("100");
     }
 
     private long productWithStock(int quantity) {
