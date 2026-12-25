@@ -33,6 +33,7 @@ class MovementControllerTests {
 
     private static final String INBOUND = "/api/v1/stock-movements/inbound";
     private static final String OUTBOUND = "/api/v1/stock-movements/outbound";
+    private static final String ADJUSTMENTS = "/api/v1/stock-movements/adjustments";
 
     @Autowired
     private MockMvcTester mvc;
@@ -252,6 +253,135 @@ class MovementControllerTests {
 
         assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
         assertThat(result).bodyJson().extractingPath("$.type").isEqualTo("/problems/validation-error");
+    }
+
+    @Test
+    void shouldAdjustBalanceToCountedQuantity() {
+        var productId = createProduct("UN");
+        stock(productId, "20");
+
+        var result = adjust(productId, "17", "contagem de fim de mês");
+
+        assertThat(result).hasStatus(HttpStatus.CREATED);
+        assertThat(result).bodyJson().extractingPath("$.type").isEqualTo("ADJUSTMENT");
+        assertThat(result).bodyJson().extractingPath("$.reason").isEqualTo("INVENTORY_COUNT");
+        assertThat(result).bodyJson().extractingPath("$.notes").isEqualTo("contagem de fim de mês");
+        assertNumber(result, "$.countedQuantity", "17");
+        assertNumber(result, "$.quantityDelta", "-3");
+        assertNumber(result, "$.balanceBefore", "20");
+        assertNumber(result, "$.balanceAfter", "17");
+        assertThat(balance(productId)).isEqualByComparingTo("17");
+    }
+
+    @Test
+    void shouldAdjustBalanceUpToCountedQuantity() {
+        var productId = createProduct("KG");
+        stock(productId, "1.5");
+
+        var result = adjust(productId, "2.125", "sobra encontrada na contagem");
+
+        assertThat(result).hasStatus(HttpStatus.CREATED);
+        assertNumber(result, "$.quantityDelta", "0.625");
+        assertThat(balance(productId)).isEqualByComparingTo("2.125");
+    }
+
+    @Test
+    void shouldZeroBalanceWhenCountIsZero() {
+        var productId = createProduct("UN");
+        stock(productId, "4");
+
+        var result = adjust(productId, "0", "prateleira vazia na contagem");
+
+        assertThat(result).hasStatus(HttpStatus.CREATED);
+        assertThat(balance(productId)).isEqualByComparingTo("0");
+    }
+
+    @Test
+    void shouldRejectAdjustmentWithoutDifference() {
+        var productId = createProduct("UN");
+        stock(productId, "17");
+
+        var result = adjust(productId, "17.000", "contagem confere com o sistema");
+
+        assertThat(result).hasStatus(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(result).bodyJson().extractingPath("$.type").isEqualTo("/problems/business-rule-violation");
+        assertThat(movements(productId)).isEqualTo(1);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "{\"productId\": %d, \"countedQuantity\": 3}",
+            "{\"productId\": %d, \"countedQuantity\": 3, \"justification\": \"curta\"}",
+            "{\"productId\": %d, \"countedQuantity\": 3, \"justification\": \"   ok      \"}",
+            "{\"productId\": %d, \"countedQuantity\": -1, \"justification\": \"contagem negativa\"}",
+            "{\"productId\": %d, \"countedQuantity\": 1.5, \"justification\": \"meia unidade contada\"}",
+            "{\"productId\": %d, \"justification\": \"sem a quantidade contada\"}"
+    })
+    void shouldRejectInvalidAdjustment(String template) {
+        var productId = createProduct("UN");
+        stock(productId, "5");
+
+        var result = adjust(template.formatted(productId), UUID.randomUUID().toString());
+
+        assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
+        assertThat(result).bodyJson().extractingPath("$.type").isEqualTo("/problems/validation-error");
+        assertThat(balance(productId)).isEqualByComparingTo("5");
+    }
+
+    @Test
+    void shouldForbidOperatorFromAdjusting() {
+        var productId = createProduct("UN");
+
+        var result = post(ADJUSTMENTS, """
+                {"productId": %d, "countedQuantity": 3, "justification": "operador tentando ajustar"}
+                """.formatted(productId));
+
+        assertThat(result).hasStatus(HttpStatus.FORBIDDEN);
+        assertThat(balance(productId)).isEqualByComparingTo("0");
+    }
+
+    @Test
+    void shouldRejectAdjustmentForInactiveProduct() {
+        var productId = createProduct("UN");
+        jdbc.sql("UPDATE products SET active = false WHERE id = :id").param("id", productId).update();
+
+        var result = adjust(productId, "3", "produto fora de linha");
+
+        assertThat(result).hasStatus(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(result).bodyJson().extractingPath("$.type").isEqualTo("/problems/inactive-resource");
+    }
+
+    @Test
+    void shouldReplayAdjustmentWithSameKey() {
+        var productId = createProduct("UN");
+        stock(productId, "10");
+        var key = UUID.randomUUID().toString();
+        var body = """
+                {"productId": %d, "countedQuantity": 8, "justification": "duas unidades avariadas"}
+                """.formatted(productId);
+        assertThat(adjust(body, key)).hasStatus(HttpStatus.CREATED);
+
+        // na segunda vez a contagem 8 já é o saldo, só o reenvio evita o 422
+        var replay = adjust(body, key);
+
+        assertThat(replay).hasStatus(HttpStatus.OK);
+        assertThat(replay).hasHeader("Idempotent-Replayed", "true");
+        assertThat(balance(productId)).isEqualByComparingTo("8");
+        assertThat(movements(productId)).isEqualTo(2);
+    }
+
+    private MvcTestResult adjust(long productId, String counted, String justification) {
+        return adjust("{\"productId\": %d, \"countedQuantity\": %s, \"justification\": \"%s\"}"
+                .formatted(productId, counted, justification), UUID.randomUUID().toString());
+    }
+
+    private MvcTestResult adjust(String json, String idempotencyKey) {
+        return mvc.post().uri(ADJUSTMENTS)
+                .contentType(MediaType.APPLICATION_JSON)
+                .header("Idempotency-Key", idempotencyKey)
+                .content(json)
+                .with(manager)
+                .exchange();
     }
 
     private void stock(long productId, String quantity) {
