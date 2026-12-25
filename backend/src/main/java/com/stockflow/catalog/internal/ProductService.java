@@ -2,6 +2,7 @@ package com.stockflow.catalog.internal;
 
 import com.stockflow.catalog.ProductCatalog;
 import com.stockflow.catalog.ProductCreated;
+import com.stockflow.catalog.ProductDeactivationGuard;
 import com.stockflow.catalog.ProductSnapshot;
 import com.stockflow.shared.DomainException;
 import com.stockflow.shared.DuplicateResourceException;
@@ -24,10 +25,26 @@ class ProductService implements ProductCatalog {
 
     private final ProductRepository products;
     private final ApplicationEventPublisher events;
+    private final ProductDeactivationGuard deactivationGuard;
 
-    ProductService(ProductRepository products, ApplicationEventPublisher events) {
+    ProductService(ProductRepository products, ApplicationEventPublisher events,
+            ProductDeactivationGuard deactivationGuard) {
         this.products = products;
         this.events = events;
+        this.deactivationGuard = deactivationGuard;
+    }
+
+    // for update no produto antes do saldo: mesma ordem das movimentações, que esperam ou veem o produto inativo (research R3)
+    @Transactional
+    ProductResponse changeStatus(long id, boolean active) {
+        var product = products.findForUpdateById(id).orElseThrow(() -> notFound(id));
+        if (active) {
+            product.activate();
+        } else if (product.isActive()) {
+            deactivationGuard.checkCanDeactivate(id);
+            product.deactivate();
+        }
+        return ProductResponse.from(products.saveAndFlush(product));
     }
 
     @Transactional

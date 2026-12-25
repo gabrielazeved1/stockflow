@@ -3,6 +3,7 @@ package com.stockflow.catalog.internal;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -33,5 +34,10 @@ class ProductController {
     @GetMapping("/{id}")
     ProductResponse get(@PathVariable long id) {
         return service.get(id);
+    }
+
+    @PatchMapping("/{id}/status")
+    ProductResponse changeStatus(@PathVariable long id, @Valid @RequestBody ChangeStatusRequest request) {
+        return service.changeStatus(id, request.active());
     }
 }

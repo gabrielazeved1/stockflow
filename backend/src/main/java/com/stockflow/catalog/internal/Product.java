@@ -47,6 +47,14 @@ public class Product {
         this.active = true;
     }
 
+    void activate() {
+        this.active = true;
+    }
+
+    void deactivate() {
+        this.active = false;
+    }
+
     public Long getId() {
         return id;
     }
