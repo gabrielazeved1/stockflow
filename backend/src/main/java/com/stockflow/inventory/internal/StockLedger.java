@@ -99,7 +99,7 @@ class StockLedger {
                 .single();
     }
 
-    private static MovementRecord map(ResultSet rs, int rowNum) throws SQLException {
+    static MovementRecord map(ResultSet rs, int rowNum) throws SQLException {
         return new MovementRecord(
                 rs.getLong("id"),
                 rs.getLong("product_id"),

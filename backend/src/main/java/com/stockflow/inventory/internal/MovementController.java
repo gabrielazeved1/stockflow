@@ -1,13 +1,23 @@
 package com.stockflow.inventory.internal;
 
+import com.stockflow.inventory.MovementReason;
+import com.stockflow.inventory.MovementType;
+import com.stockflow.inventory.internal.InventoryQueries.MovementFilter;
+import com.stockflow.shared.PageResponse;
+import com.stockflow.shared.ResourceNotFoundException;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
+import java.time.Instant;
+import org.springframework.data.domain.Pageable;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
@@ -16,9 +26,28 @@ import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 class MovementController {
 
     private final MovementService service;
+    private final InventoryQueries queries;
 
-    MovementController(MovementService service) {
+    MovementController(MovementService service, InventoryQueries queries) {
         this.service = service;
+        this.queries = queries;
+    }
+
+    @GetMapping
+    PageResponse<MovementResponse> list(@RequestParam(required = false) Long productId,
+            @RequestParam(required = false) MovementType type,
+            @RequestParam(required = false) MovementReason reason,
+            @RequestParam(required = false) Long userId,
+            @RequestParam(required = false) Instant from,
+            @RequestParam(required = false) Instant to,
+            Pageable pageable) {
+        return queries.listMovements(new MovementFilter(productId, type, reason, userId, from, to), pageable);
+    }
+
+    @GetMapping("/{id}")
+    MovementResponse get(@PathVariable long id) {
+        return queries.findMovement(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Movimentação " + id + " não encontrada"));
     }
 
     @PostMapping("/inbound")
