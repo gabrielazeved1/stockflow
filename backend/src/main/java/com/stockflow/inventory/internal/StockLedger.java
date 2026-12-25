@@ -52,6 +52,21 @@ class StockLedger {
                 .optional();
     }
 
+    // o ajuste depende do saldo lido, então trava a linha até o commit (adr-0005)
+    BigDecimal lockBalance(long productId) {
+        return jdbc.sql("SELECT quantity FROM inventory_balances WHERE product_id = :productId FOR UPDATE")
+                .param("productId", productId)
+                .query(BigDecimal.class)
+                .single();
+    }
+
+    void setBalance(long productId, BigDecimal quantity) {
+        jdbc.sql("UPDATE inventory_balances SET quantity = :quantity, updated_at = now() WHERE product_id = :productId")
+                .param("quantity", quantity)
+                .param("productId", productId)
+                .update();
+    }
+
     BigDecimal currentBalance(long productId) {
         return jdbc.sql("SELECT quantity FROM inventory_balances WHERE product_id = :productId")
                 .param("productId", productId)

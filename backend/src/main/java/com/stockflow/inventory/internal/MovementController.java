@@ -35,6 +35,13 @@ class MovementController {
         return respond(service.recordOutbound(request, key));
     }
 
+    @PostMapping("/adjustments")
+    ResponseEntity<MovementResponse> adjustment(
+            @RequestHeader("Idempotency-Key") @Size(max = 64) @Pattern(regexp = "^[A-Za-z0-9_-]+$") String key,
+            @Valid @RequestBody AdjustmentRequest request) {
+        return respond(service.recordAdjustment(request, key));
+    }
+
     private static ResponseEntity<MovementResponse> respond(RecordedMovement recorded) {
         var movement = recorded.movement();
         if (recorded.replayed()) {

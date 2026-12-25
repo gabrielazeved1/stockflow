@@ -36,7 +36,7 @@ class MovementService {
                 request.reason(), request.unitCost(), request.notes());
         return replayOrRecord(idempotencyKey, hash, userId -> {
             var product = lockActiveProduct(request.productId());
-            requireQuantityForUnit(product, request.quantity());
+            requireQuantityForUnit(product, request.quantity(), "quantity");
             requireReasonOf(MovementType.INBOUND, request.reason());
             boolean purchase = request.reason() == MovementReason.PURCHASE;
             if (purchase != (request.unitCost() != null)) {
@@ -58,7 +58,7 @@ class MovementService {
                 request.reason(), null, request.notes());
         return replayOrRecord(idempotencyKey, hash, userId -> {
             var product = lockActiveProduct(request.productId());
-            requireQuantityForUnit(product, request.quantity());
+            requireQuantityForUnit(product, request.quantity(), "quantity");
             requireReasonOf(MovementType.OUTBOUND, request.reason());
 
             var delta = request.quantity().negate();
@@ -67,6 +67,32 @@ class MovementService {
                             ledger.currentBalance(product.id()), request.quantity()));
             var movement = ledger.insertMovement(new NewMovement(product.id(), MovementType.OUTBOUND,
                     request.reason(), delta, after.subtract(delta), after, null, null, request.notes(),
+                    idempotencyKey, hash, userId));
+            return MovementResponse.from(movement, product.sku());
+        });
+    }
+
+    @Transactional
+    RecordedMovement recordAdjustment(AdjustmentRequest request, String idempotencyKey) {
+        var counted = request.countedQuantity();
+        var justification = request.justification().strip();
+        var hash = RequestFingerprint.of(MovementType.ADJUSTMENT, request.productId(), counted,
+                MovementReason.INVENTORY_COUNT, null, justification);
+        return replayOrRecord(idempotencyKey, hash, userId -> {
+            var product = lockActiveProduct(request.productId());
+            requireQuantityForUnit(product, counted, "countedQuantity");
+            if (justification.length() < 10) {
+                throw invalid("justification", "deve ter ao menos 10 caracteres além dos espaços");
+            }
+
+            var before = ledger.lockBalance(product.id());
+            var delta = counted.subtract(before);
+            if (delta.signum() == 0) {
+                throw new BusinessRuleException("A contagem é igual ao saldo atual, não há diferença a ajustar");
+            }
+            ledger.setBalance(product.id(), counted);
+            var movement = ledger.insertMovement(new NewMovement(product.id(), MovementType.ADJUSTMENT,
+                    MovementReason.INVENTORY_COUNT, delta, before, counted, counted, null, justification,
                     idempotencyKey, hash, userId));
             return MovementResponse.from(movement, product.sku());
         });
@@ -95,9 +121,9 @@ class MovementService {
         return product;
     }
 
-    private static void requireQuantityForUnit(ProductSnapshot product, BigDecimal quantity) {
+    private static void requireQuantityForUnit(ProductSnapshot product, BigDecimal quantity, String field) {
         if (!product.unit().accepts(quantity)) {
-            throw invalid("quantity", "não respeita as casas decimais da unidade " + product.unit());
+            throw invalid(field, "não respeita as casas decimais da unidade " + product.unit());
         }
     }
 
