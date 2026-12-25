@@ -12,6 +12,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -50,6 +51,42 @@ class SecurityTests {
     @Test
     void shouldExposeApiDocsWithoutAuthentication() {
         assertThat(mvc.get().uri("/v3/api-docs")).hasStatusOk();
+    }
+
+    @Test
+    void shouldDocumentBasicAuthAsGlobalSecurity() {
+        var docs = mvc.get().uri("/v3/api-docs").exchange();
+
+        assertThat(docs).bodyJson().extractingPath("$.components.securitySchemes.basicAuth.type").isEqualTo("http");
+        assertThat(docs).bodyJson().extractingPath("$.components.securitySchemes.basicAuth.scheme").isEqualTo("basic");
+        assertThat(docs).bodyJson().hasPath("$.security[0].basicAuth");
+        assertThat(docs).bodyJson().hasPath("$.paths['/api/v1/products'].post.responses['201']");
+        assertThat(docs).bodyJson().doesNotHavePath("$.paths['/api/v1/products'].post.responses['200']");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"inbound", "outbound", "adjustments"})
+    void shouldDocumentIdempotencyOnMovementPosts(String path) {
+        var docs = mvc.get().uri("/v3/api-docs").exchange();
+        var post = "$.paths['/api/v1/stock-movements/" + path + "'].post";
+
+        assertThat(docs).bodyJson().extractingPath(post + ".parameters[?(@.name == 'Idempotency-Key')].required")
+                .asArray().containsExactly(true);
+        assertThat(docs).bodyJson().hasPath(post + ".responses['201'].headers.Location");
+        assertThat(docs).bodyJson().hasPath(post + ".responses['200'].headers['Idempotent-Replayed']");
+        assertThat(docs).bodyJson().hasPath(post + ".responses.default.content['application/problem+json']");
+        assertThat(docs).bodyJson().hasPath(post + ".responses['201'].content['application/json']");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/api/v1/inventory", "/api/v1/stock-movements"})
+    void shouldDocumentPaginationAsPageAndSizeParameters(String path) {
+        var docs = mvc.get().uri("/v3/api-docs").exchange();
+        var parameters = "$.paths['" + path + "'].get.parameters[*].name";
+
+        assertThat(docs).bodyJson().extractingPath(parameters).asArray()
+                .contains("page", "size")
+                .doesNotContain("pageable");
     }
 
     @Test

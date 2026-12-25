@@ -5,10 +5,12 @@ import com.stockflow.inventory.MovementType;
 import com.stockflow.inventory.internal.InventoryQueries.MovementFilter;
 import com.stockflow.shared.PageResponse;
 import com.stockflow.shared.ResourceNotFoundException;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.time.Instant;
+import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -40,7 +42,7 @@ class MovementController {
             @RequestParam(required = false) Long userId,
             @RequestParam(required = false) Instant from,
             @RequestParam(required = false) Instant to,
-            Pageable pageable) {
+            @ParameterObject Pageable pageable) {
         return queries.listMovements(new MovementFilter(productId, type, reason, userId, from, to), pageable);
     }
 
@@ -51,6 +53,7 @@ class MovementController {
     }
 
     @PostMapping("/inbound")
+    @ApiResponse(responseCode = "201", description = "Movimentação registrada", useReturnTypeSchema = true)
     ResponseEntity<MovementResponse> inbound(
             @RequestHeader("Idempotency-Key") @Size(max = 64) @Pattern(regexp = "^[A-Za-z0-9_-]+$") String key,
             @Valid @RequestBody InboundRequest request) {
@@ -58,6 +61,7 @@ class MovementController {
     }
 
     @PostMapping("/outbound")
+    @ApiResponse(responseCode = "201", description = "Movimentação registrada", useReturnTypeSchema = true)
     ResponseEntity<MovementResponse> outbound(
             @RequestHeader("Idempotency-Key") @Size(max = 64) @Pattern(regexp = "^[A-Za-z0-9_-]+$") String key,
             @Valid @RequestBody OutboundRequest request) {
@@ -65,6 +69,7 @@ class MovementController {
     }
 
     @PostMapping("/adjustments")
+    @ApiResponse(responseCode = "201", description = "Movimentação registrada", useReturnTypeSchema = true)
     ResponseEntity<MovementResponse> adjustment(
             @RequestHeader("Idempotency-Key") @Size(max = 64) @Pattern(regexp = "^[A-Za-z0-9_-]+$") String key,
             @Valid @RequestBody AdjustmentRequest request) {

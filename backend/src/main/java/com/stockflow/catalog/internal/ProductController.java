@@ -1,5 +1,6 @@
 package com.stockflow.catalog.internal;
 
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -22,6 +23,7 @@ class ProductController {
     }
 
     @PostMapping
+    @ApiResponse(responseCode = "201", description = "Produto cadastrado com saldo zero", useReturnTypeSchema = true)
     ResponseEntity<ProductResponse> create(@Valid @RequestBody CreateProductRequest request) {
         var product = service.create(request);
         var location = ServletUriComponentsBuilder.fromCurrentRequest()

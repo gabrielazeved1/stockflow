@@ -2,6 +2,7 @@ package com.stockflow.inventory.internal;
 
 import com.stockflow.shared.PageResponse;
 import com.stockflow.shared.ResourceNotFoundException;
+import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.data.domain.Pageable;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -21,7 +22,7 @@ class InventoryController {
 
     @GetMapping
     PageResponse<BalanceResponse> list(@RequestParam(required = false) String q,
-            @RequestParam(defaultValue = "false") boolean belowMinimum, Pageable pageable) {
+            @RequestParam(defaultValue = "false") boolean belowMinimum, @ParameterObject Pageable pageable) {
         return queries.listBalances(q, belowMinimum, pageable);
     }
 
