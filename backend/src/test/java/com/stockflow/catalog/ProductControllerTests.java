@@ -34,11 +34,107 @@ class ProductControllerTests {
     private JdbcClient jdbc;
 
     private RequestPostProcessor manager;
+    private RequestPostProcessor operator;
 
     @BeforeEach
     void setUp() {
-        var user = new TestUsers(jdbc).manager();
-        manager = httpBasic(user.email(), user.password());
+        var users = new TestUsers(jdbc);
+        var managerUser = users.manager();
+        var operatorUser = users.operator();
+        manager = httpBasic(managerUser.email(), managerUser.password());
+        operator = httpBasic(operatorUser.email(), operatorUser.password());
+    }
+
+    @Test
+    void shouldDeactivateProductWithZeroBalance() {
+        var id = createdProductId();
+
+        var result = changeStatus(id, false, manager);
+
+        assertThat(result).hasStatusOk();
+        assertThat(result).bodyJson().extractingPath("$.active").isEqualTo(false);
+        assertThat(isActive(id)).isFalse();
+    }
+
+    @Test
+    void shouldRejectDeactivationWhenBalanceIsNotZero() {
+        var id = createdProductId();
+        var inbound = mvc.post().uri("/api/v1/stock-movements/inbound")
+                .contentType(MediaType.APPLICATION_JSON)
+                .header("Idempotency-Key", UUID.randomUUID().toString())
+                .content("{\"productId\": %d, \"quantity\": 3, \"reason\": \"CUSTOMER_RETURN\"}".formatted(id))
+                .with(operator)
+                .exchange();
+        assertThat(inbound).hasStatus(HttpStatus.CREATED);
+
+        var result = changeStatus(id, false, manager);
+
+        assertThat(result).hasStatus(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(result).bodyJson().extractingPath("$.type").isEqualTo("/problems/business-rule-violation");
+        assertThat(isActive(id)).isTrue();
+    }
+
+    @Test
+    void shouldReactivateProduct() {
+        var id = createdProductId();
+        assertThat(changeStatus(id, false, manager)).hasStatusOk();
+
+        var result = changeStatus(id, true, manager);
+
+        assertThat(result).hasStatusOk();
+        assertThat(result).bodyJson().extractingPath("$.active").isEqualTo(true);
+        assertThat(isActive(id)).isTrue();
+    }
+
+    @Test
+    void shouldForbidOperatorFromChangingStatus() {
+        var id = createdProductId();
+
+        assertThat(changeStatus(id, false, operator)).hasStatus(HttpStatus.FORBIDDEN);
+        assertThat(isActive(id)).isTrue();
+    }
+
+    @Test
+    void shouldReturnNotFoundWhenChangingStatusOfUnknownProduct() {
+        var result = changeStatus(Long.MAX_VALUE, false, manager);
+
+        assertThat(result).hasStatus(HttpStatus.NOT_FOUND);
+        assertThat(result).bodyJson().extractingPath("$.type").isEqualTo("/problems/not-found");
+    }
+
+    @Test
+    void shouldRequireActiveFieldToChangeStatus() {
+        var id = createdProductId();
+
+        var result = mvc.patch().uri("/api/v1/products/{id}/status", id)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{}")
+                .with(manager)
+                .exchange();
+
+        assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
+        assertThat(result).bodyJson().extractingPath("$.type").isEqualTo("/problems/validation-error");
+    }
+
+    private MvcTestResult changeStatus(long id, boolean active, RequestPostProcessor user) {
+        return mvc.patch().uri("/api/v1/products/{id}/status", id)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"active\": " + active + "}")
+                .with(user)
+                .exchange();
+    }
+
+    private long createdProductId() {
+        var sku = uniqueSku();
+        assertThat(create(product(sku, "UN", "0"))).hasStatus(HttpStatus.CREATED);
+        return jdbc.sql("SELECT id FROM products WHERE sku = :sku")
+                .param("sku", sku.toUpperCase())
+                .query(Long.class)
+                .single();
+    }
+
+    private boolean isActive(long id) {
+        return jdbc.sql("SELECT active FROM products WHERE id = :id").param("id", id).query(Boolean.class).single();
     }
 
     @Test
