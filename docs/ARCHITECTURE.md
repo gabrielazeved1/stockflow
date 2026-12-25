@@ -38,6 +38,8 @@ flowchart TD
     audit -.eventos.- identity
 ```
 
+Quando um módulo precisa de algo de quem depende dele, a dependência é invertida. O cadastro de produto publica o evento síncrono `ProductCreated`, e o `inventory` cria o saldo zero na mesma transação. Para desativar um produto, o `catalog` consulta a interface `ProductDeactivationGuard`, que ele mesmo define e o `inventory` implementa. Assim o `catalog` nunca importa o `inventory`.
+
 **Por que não microserviços?** Saldo e movimentação precisam mudar na mesma transação. Separá-los exigiria transações distribuídas para um sistema de uma única loja.
 
 ## Núcleo de estoque
@@ -47,7 +49,7 @@ flowchart TD
 - `inventory_balances` guarda o saldo atual (consulta O(1)).
 - `stock_movements` é um livro-razão imutável: cada linha registra tipo, motivo, variação, saldo anterior, saldo posterior, responsável e data.
 - Os dois são gravados **na mesma transação**. O saldo nunca muda sem uma movimentação correspondente.
-- Uma trigger impede `UPDATE` e `DELETE` nas movimentações. Correções são novas movimentações.
+- Uma trigger impede `UPDATE`, `DELETE` e `TRUNCATE` nas movimentações. Correções são novas movimentações.
 
 ### Concorrência
 
@@ -68,9 +70,21 @@ RETURNING quantity;
 
 Descartados: validar em Java (perda de atualização), lock otimista em tudo (falhas frequentes sob disputa) e isolamento `SERIALIZABLE` (custo em todas as transações).
 
+### Ordem dos locks
+
+Toda transação trava primeiro o produto e depois o saldo, nunca o contrário, o que evita deadlock.
+
+- Movimentações leem o produto com `FOR SHARE`: várias rodam em paralelo, e um produto inativo é recusado.
+- A desativação trava o produto com `FOR UPDATE` e só então confere se o saldo é zero. Uma entrada simultânea espera a desativação terminar e vê o produto inativo, ou termina antes e faz a desativação ser recusada. Nunca sobra produto inativo com estoque (cenário CT-07).
+- `occurred_at` usa `clock_timestamp()`, não `now()`, para que a ordem por data siga a ordem real de gravação sob disputa.
+
 ### Idempotência
 
-Os endpoints de movimentação exigem o header `Idempotency-Key`. A chave fica gravada na movimentação com restrição `UNIQUE (usuário, chave)`. Um reenvio, como duplo clique ou nova tentativa de rede, devolve a movimentação original em vez de alterar o saldo de novo, mesmo quando as requisições chegam em paralelo.
+Os endpoints de movimentação exigem o header `Idempotency-Key`. Um reenvio, como duplo clique ou nova tentativa de rede, devolve a movimentação original com `200` e o header `Idempotent-Replayed: true`, em vez de alterar o saldo de novo.
+
+- Antes de qualquer regra de negócio, a transação pega um advisory lock do PostgreSQL derivado de (usuário, chave), com `pg_advisory_xact_lock`. Reenvios paralelos da mesma chave são serializados: o segundo espera e encontra a movimentação já gravada. Sem isso, o segundo poderia esbarrar numa regra (como saldo insuficiente) antes de ver a chave e responder `422` em vez de devolver o original.
+- A movimentação guarda um hash do corpo da requisição. A mesma chave com outro conteúdo responde `409` (`/problems/idempotency-key-reused`).
+- A restrição `UNIQUE (usuário, chave)` continua como última barreira.
 
 ## Segurança
 
@@ -79,6 +93,8 @@ Os endpoints de movimentação exigem o header `Idempotency-Key`. A chave fica g
 - Perfil e status do usuário são lidos do banco a cada requisição, então a desativação tem efeito imediato.
 - Perfis `ADMIN`, `MANAGER` e `OPERATOR`, com autorização aplicada no backend.
 - Senhas com BCrypt.
+
+Estado atual: enquanto o JWT da Fase 3 não chega, a API usa HTTP Basic contra a tabela `users`, com as mesmas regras de perfil e usuário ativo. O primeiro `ADMIN` é criado a partir das variáveis `STOCKFLOW_ADMIN_EMAIL` e `STOCKFLOW_ADMIN_PASSWORD`.
 
 ## Persistência
 
