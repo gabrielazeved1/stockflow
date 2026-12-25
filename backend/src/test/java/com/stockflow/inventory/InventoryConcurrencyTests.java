@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.UUID;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -167,6 +168,39 @@ class InventoryConcurrencyTests {
                 .single();
         assertThat(adjustment.get(0)).isEqualByComparingTo("100");
         assertThat(adjustment.get(1)).isEqualByComparingTo("100");
+    }
+
+    @RepeatedTest(5)
+    void ct07ShouldNeverLeaveInactiveProductWithStock() throws Exception {
+        var productId = products.create("UN");
+
+        var responses = ConcurrentRequests.fire(11, i -> i == 0
+                ? manager.patch().uri("/api/v1/products/{id}/status", productId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .body("{\"active\": false}")
+                : movement("inbound", "{\"productId\": %d, \"quantity\": 1, \"reason\": \"CUSTOMER_RETURN\"}"
+                        .formatted(productId)));
+
+        var deactivation = responses.getFirst();
+        var inbound = responses.subList(1, responses.size());
+        var acceptedInbound = countStatus(inbound, 201);
+        assertThat(acceptedInbound + countStatus(inbound, 422)).as(inbound.toString()).isEqualTo(10);
+
+        var active = jdbc.sql("SELECT active FROM products WHERE id = :id")
+                .param("id", productId)
+                .query(Boolean.class)
+                .single();
+        var balance = balance(productId);
+        // saldo só cresce aqui, então desativar só é possível antes de qualquer entrada gravar
+        if (deactivation.status() == 200) {
+            assertThat(active).isFalse();
+            assertThat(balance).isEqualByComparingTo("0");
+            assertThat(acceptedInbound).isZero();
+        } else {
+            assertThat(deactivation.status()).as(deactivation.body()).isEqualTo(422);
+            assertThat(active).isTrue();
+            assertThat(balance).isEqualByComparingTo(BigDecimal.valueOf(acceptedInbound));
+        }
     }
 
     private long productWithStock(int quantity) {
