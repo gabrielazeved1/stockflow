@@ -1,9 +1,9 @@
 package com.stockflow.inventory;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic;
 
 import com.stockflow.TestcontainersConfiguration;
+import com.stockflow.support.TestTokens;
 import com.stockflow.support.TestUsers;
 import java.math.BigDecimal;
 import java.util.List;
@@ -30,11 +30,14 @@ class InventoryInvariantTests {
     @Autowired
     private JdbcClient jdbc;
 
+    @Autowired
+    private TestTokens tokens;
+
     @Test
     void shouldKeepBalanceEqualToLedgerAfterMixedSequence() {
         var users = new TestUsers(jdbc);
-        var operator = basic(users.operator());
-        var productId = createProduct(basic(users.manager()));
+        var operator = tokens.bearer(users.operator());
+        var productId = createProduct(tokens.bearer(users.manager()));
 
         // a saída de 9 é recusada e não pode deixar rastro no livro-razão
         String[][] sequence = {
@@ -84,7 +87,4 @@ class InventoryInvariantTests {
         return jdbc.sql("SELECT id FROM products WHERE sku = :sku").param("sku", sku).query(Long.class).single();
     }
 
-    private static RequestPostProcessor basic(TestUsers.TestUser user) {
-        return httpBasic(user.email(), user.password());
-    }
 }

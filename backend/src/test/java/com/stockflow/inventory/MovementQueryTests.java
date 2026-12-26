@@ -1,9 +1,9 @@
 package com.stockflow.inventory;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic;
 
 import com.stockflow.TestcontainersConfiguration;
+import com.stockflow.support.TestTokens;
 import com.stockflow.support.TestUsers;
 import com.stockflow.support.TestUsers.TestUser;
 import java.time.Instant;
@@ -31,6 +31,9 @@ class MovementQueryTests {
 
     @Autowired
     private JdbcClient jdbc;
+
+    @Autowired
+    private TestTokens tokens;
 
     private TestUser alice;
     private TestUser bruno;
@@ -160,7 +163,7 @@ class MovementQueryTests {
     }
 
     private MvcTestResult get(String uri) {
-        return mvc.get().uri(uri).with(httpBasic(alice.email(), alice.password())).exchange();
+        return mvc.get().uri(uri).with(tokens.bearer(alice)).exchange();
     }
 
     private void record(TestUser user, String kind, long productId, String quantity, String reason) {
@@ -168,7 +171,7 @@ class MovementQueryTests {
                 .contentType(MediaType.APPLICATION_JSON)
                 .header("Idempotency-Key", UUID.randomUUID().toString())
                 .content("{\"productId\": %d, \"quantity\": %s, \"reason\": \"%s\"}".formatted(productId, quantity, reason))
-                .with(httpBasic(user.email(), user.password()))
+                .with(tokens.bearer(user))
                 .exchange();
         assertThat(result).hasStatus(HttpStatus.CREATED);
     }
@@ -178,7 +181,7 @@ class MovementQueryTests {
         var result = mvc.post().uri("/api/v1/products")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"sku\": \"%s\", \"name\": \"Produto do histórico\", \"unit\": \"UN\"}".formatted(sku))
-                .with(httpBasic(manager.email(), manager.password()))
+                .with(tokens.bearer(manager))
                 .exchange();
         assertThat(result).hasStatus(HttpStatus.CREATED);
         return jdbc.sql("SELECT id FROM products WHERE sku = :sku").param("sku", sku).query(Long.class).single();

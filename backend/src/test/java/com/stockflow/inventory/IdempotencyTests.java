@@ -1,9 +1,9 @@
 package com.stockflow.inventory;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic;
 
 import com.stockflow.TestcontainersConfiguration;
+import com.stockflow.support.TestTokens;
 import com.stockflow.support.TestUsers;
 import com.stockflow.support.TestUsers.TestUser;
 import java.math.BigDecimal;
@@ -32,6 +32,9 @@ class IdempotencyTests {
 
     @Autowired
     private JdbcClient jdbc;
+
+    @Autowired
+    private TestTokens tokens;
 
     private TestUser operator;
     private long productId;
@@ -138,7 +141,7 @@ class IdempotencyTests {
                 .contentType(MediaType.APPLICATION_JSON)
                 .header("Idempotency-Key", key)
                 .content(body)
-                .with(httpBasic(user.email(), user.password()))
+                .with(tokens.bearer(user))
                 .exchange();
     }
 
@@ -147,7 +150,7 @@ class IdempotencyTests {
         var result = mvc.post().uri("/api/v1/products")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"sku\": \"%s\", \"name\": \"Produto idempotente\", \"unit\": \"UN\"}".formatted(sku))
-                .with(httpBasic(manager.email(), manager.password()))
+                .with(tokens.bearer(manager))
                 .exchange();
         assertThat(result).hasStatus(HttpStatus.CREATED);
         return jdbc.sql("SELECT id FROM products WHERE sku = :sku").param("sku", sku).query(Long.class).single();

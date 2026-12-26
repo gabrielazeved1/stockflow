@@ -1,9 +1,9 @@
 package com.stockflow.inventory;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic;
 
 import com.stockflow.TestcontainersConfiguration;
+import com.stockflow.support.TestTokens;
 import com.stockflow.support.TestUsers;
 import com.stockflow.support.TestUsers.TestUser;
 import java.math.BigDecimal;
@@ -41,6 +41,9 @@ class MovementControllerTests {
     @Autowired
     private JdbcClient jdbc;
 
+    @Autowired
+    private TestTokens tokens;
+
     private TestUser operator;
     private RequestPostProcessor manager;
 
@@ -49,7 +52,7 @@ class MovementControllerTests {
         var users = new TestUsers(jdbc);
         operator = users.operator();
         var managerUser = users.manager();
-        manager = httpBasic(managerUser.email(), managerUser.password());
+        manager = tokens.bearer(managerUser);
     }
 
     @Test
@@ -148,7 +151,7 @@ class MovementControllerTests {
         var result = mvc.post().uri(INBOUND)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"productId\": %d, \"quantity\": 1, \"reason\": \"CUSTOMER_RETURN\"}".formatted(productId))
-                .with(basic(operator))
+                .with(tokens.bearer(operator))
                 .exchange();
 
         assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
@@ -406,7 +409,7 @@ class MovementControllerTests {
                 .contentType(MediaType.APPLICATION_JSON)
                 .header("Idempotency-Key", idempotencyKey)
                 .content(json)
-                .with(basic(operator))
+                .with(tokens.bearer(operator))
                 .exchange();
     }
 
@@ -441,7 +444,4 @@ class MovementControllerTests {
         return Instant.parse(text[0]);
     }
 
-    private static RequestPostProcessor basic(TestUser user) {
-        return httpBasic(user.email(), user.password());
-    }
 }

@@ -1,9 +1,9 @@
 package com.stockflow.inventory;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic;
 
 import com.stockflow.TestcontainersConfiguration;
+import com.stockflow.support.TestTokens;
 import com.stockflow.support.TestUsers;
 import java.math.BigDecimal;
 import java.util.UUID;
@@ -32,12 +32,15 @@ class BalanceInitializerTests {
     @Autowired
     private JdbcClient jdbc;
 
+    @Autowired
+    private TestTokens tokens;
+
     private RequestPostProcessor manager;
 
     @BeforeEach
     void setUp() {
         var user = new TestUsers(jdbc).manager();
-        manager = httpBasic(user.email(), user.password());
+        manager = tokens.bearer(user);
     }
 
     @AfterEach

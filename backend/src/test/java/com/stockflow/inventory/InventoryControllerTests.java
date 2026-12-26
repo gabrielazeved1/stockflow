@@ -1,9 +1,9 @@
 package com.stockflow.inventory;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic;
 
 import com.stockflow.TestcontainersConfiguration;
+import com.stockflow.support.TestTokens;
 import com.stockflow.support.TestUsers;
 import java.math.BigDecimal;
 import java.util.UUID;
@@ -32,6 +32,9 @@ class InventoryControllerTests {
     @Autowired
     private JdbcClient jdbc;
 
+    @Autowired
+    private TestTokens tokens;
+
     private RequestPostProcessor operator;
     private RequestPostProcessor manager;
 
@@ -43,8 +46,8 @@ class InventoryControllerTests {
         var users = new TestUsers(jdbc);
         var op = users.operator();
         var mg = users.manager();
-        operator = httpBasic(op.email(), op.password());
-        manager = httpBasic(mg.email(), mg.password());
+        operator = tokens.bearer(op);
+        manager = tokens.bearer(mg);
         token = UUID.randomUUID().toString().replace("-", "").substring(0, 10).toUpperCase();
     }
 

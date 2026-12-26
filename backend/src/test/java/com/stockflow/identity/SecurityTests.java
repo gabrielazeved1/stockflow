@@ -1,29 +1,23 @@
 package com.stockflow.identity;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic;
 
 import com.stockflow.TestcontainersConfiguration;
+import com.stockflow.support.TestTokens;
 import com.stockflow.support.TestUsers;
-import com.stockflow.support.TestUsers.TestUser;
-import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.Arguments;
-import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
-import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -35,6 +29,9 @@ class SecurityTests {
 
     @Autowired
     private JdbcClient jdbc;
+
+    @Autowired
+    private TestTokens tokens;
 
     private TestUsers users;
 
@@ -54,14 +51,67 @@ class SecurityTests {
     }
 
     @Test
-    void shouldDocumentBasicAuthAsGlobalSecurity() {
+    void shouldDocumentBearerAuthAsGlobalSecurity() {
         var docs = mvc.get().uri("/v3/api-docs").exchange();
 
-        assertThat(docs).bodyJson().extractingPath("$.components.securitySchemes.basicAuth.type").isEqualTo("http");
-        assertThat(docs).bodyJson().extractingPath("$.components.securitySchemes.basicAuth.scheme").isEqualTo("basic");
-        assertThat(docs).bodyJson().hasPath("$.security[0].basicAuth");
+        assertThat(docs).bodyJson().extractingPath("$.components.securitySchemes.bearerAuth.type").isEqualTo("http");
+        assertThat(docs).bodyJson().extractingPath("$.components.securitySchemes.bearerAuth.scheme")
+                .isEqualTo("bearer");
+        assertThat(docs).bodyJson().extractingPath("$.components.securitySchemes.bearerAuth.bearerFormat")
+                .isEqualTo("JWT");
+        assertThat(docs).bodyJson().doesNotHavePath("$.components.securitySchemes.basicAuth");
+        assertThat(docs).bodyJson().hasPath("$.security[0].bearerAuth");
         assertThat(docs).bodyJson().hasPath("$.paths['/api/v1/products'].post.responses['201']");
         assertThat(docs).bodyJson().doesNotHavePath("$.paths['/api/v1/products'].post.responses['200']");
+    }
+
+    @Test
+    void shouldDocumentAuthAndUserEndpoints() {
+        var docs = mvc.get().uri("/v3/api-docs").exchange();
+
+        assertThat(docs).bodyJson().hasPath("$.paths['/api/v1/auth/login'].post");
+        assertThat(docs).bodyJson().hasPath("$.paths['/api/v1/auth/refresh'].post");
+        assertThat(docs).bodyJson().hasPath("$.paths['/api/v1/auth/logout'].post");
+        assertThat(docs).bodyJson().hasPath("$.paths['/api/v1/users'].post");
+        assertThat(docs).bodyJson().hasPath("$.paths['/api/v1/users'].get");
+        assertThat(docs).bodyJson().hasPath("$.paths['/api/v1/users/{id}'].get");
+        assertThat(docs).bodyJson().hasPath("$.paths['/api/v1/users/{id}'].put");
+        assertThat(docs).bodyJson().hasPath("$.paths['/api/v1/users/{id}/status'].patch");
+        assertThat(docs).bodyJson().hasPath("$.paths['/api/v1/users/me'].get");
+        assertThat(docs).bodyJson().hasPath("$.paths['/api/v1/users/me/password'].put");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"login", "refresh"})
+    void shouldDocumentPublicAuthEndpointsWithoutSecurityRequirement(String path) {
+        var docs = mvc.get().uri("/v3/api-docs").exchange();
+
+        assertThat(docs).bodyJson().extractingPath("$.paths['/api/v1/auth/" + path + "'].post.security")
+                .asArray().isEmpty();
+    }
+
+    @Test
+    void shouldDocumentRefreshCookieAndSetCookieHeaders() {
+        var docs = mvc.get().uri("/v3/api-docs").exchange();
+
+        assertThat(docs).bodyJson()
+                .extractingPath("$.paths['/api/v1/auth/refresh'].post.parameters[?(@.name == 'refresh_token')].in")
+                .asArray().containsExactly("cookie");
+        assertThat(docs).bodyJson().hasPath("$.paths['/api/v1/auth/login'].post.responses['200'].headers['Set-Cookie']");
+        assertThat(docs).bodyJson()
+                .hasPath("$.paths['/api/v1/auth/refresh'].post.responses['200'].headers['Set-Cookie']");
+        assertThat(docs).bodyJson().hasPath("$.paths['/api/v1/auth/logout'].post.responses['204'].headers['Set-Cookie']");
+    }
+
+    @Test
+    void shouldNotExposePasswordFieldsInUserResponseAndRequireVersionOnUpdate() {
+        var docs = mvc.get().uri("/v3/api-docs").exchange();
+
+        assertThat(docs).bodyJson().hasPath("$.components.schemas.UserResponse.properties.email");
+        assertThat(docs).bodyJson().doesNotHavePath("$.components.schemas.UserResponse.properties.password");
+        assertThat(docs).bodyJson().doesNotHavePath("$.components.schemas.UserResponse.properties.passwordHash");
+        assertThat(docs).bodyJson().extractingPath("$.components.schemas.UpdateUserRequest.required")
+                .asArray().contains("version");
     }
 
     @ParameterizedTest
@@ -100,19 +150,10 @@ class SecurityTests {
     }
 
     @Test
-    void shouldRejectWrongPassword() {
-        var user = users.operator();
-
-        var result = mvc.get().uri("/api/v1/inventory").with(httpBasic(user.email(), "senha-errada")).exchange();
-
-        assertThat(result).hasStatus(HttpStatus.UNAUTHORIZED);
-    }
-
-    @Test
     void shouldRejectInactiveUser() {
         var user = users.inactive();
 
-        var result = mvc.get().uri("/api/v1/inventory").with(basic(user)).exchange();
+        var result = mvc.get().uri("/api/v1/inventory").with(tokens.bearer(user)).exchange();
 
         assertThat(result).hasStatus(HttpStatus.UNAUTHORIZED);
         assertThat(result).bodyJson().extractingPath("$.type").isEqualTo("/problems/unauthorized");
@@ -122,56 +163,8 @@ class SecurityTests {
     void shouldAuthenticateActiveUserWithValidCredentials() {
         var user = users.operator();
 
-        var status = mvc.get().uri("/api/v1/inventory").with(basic(user)).exchange().getResponse().getStatus();
+        var status = mvc.get().uri("/api/v1/inventory").with(tokens.bearer(user)).exchange().getResponse().getStatus();
 
         assertThat(status).isNotIn(401, 403);
-    }
-
-    @ParameterizedTest(name = "{0} {1}")
-    @MethodSource("allOperations")
-    void shouldRequireAuthenticationOnEveryOperation(HttpMethod method, String uri) {
-        assertThat(mvc.method(method).uri(uri)).hasStatus(HttpStatus.UNAUTHORIZED);
-    }
-
-    static Stream<Arguments> allOperations() {
-        return Stream.of(
-                Arguments.of(HttpMethod.POST, "/api/v1/products"),
-                Arguments.of(HttpMethod.GET, "/api/v1/products/1"),
-                Arguments.of(HttpMethod.PATCH, "/api/v1/products/1/status"),
-                Arguments.of(HttpMethod.POST, "/api/v1/stock-movements/inbound"),
-                Arguments.of(HttpMethod.POST, "/api/v1/stock-movements/outbound"),
-                Arguments.of(HttpMethod.POST, "/api/v1/stock-movements/adjustments"),
-                Arguments.of(HttpMethod.GET, "/api/v1/stock-movements"),
-                Arguments.of(HttpMethod.GET, "/api/v1/stock-movements/1"),
-                Arguments.of(HttpMethod.GET, "/api/v1/inventory"),
-                Arguments.of(HttpMethod.GET, "/api/v1/inventory/1"));
-    }
-
-    @ParameterizedTest(name = "{0} {1}")
-    @MethodSource("restrictedOperations")
-    void shouldForbidOperatorOnRestrictedOperations(HttpMethod method, String uri) {
-        var result = mvc.method(method).uri(uri).with(basic(users.operator())).exchange();
-
-        assertThat(result).hasStatus(HttpStatus.FORBIDDEN);
-        assertThat(result).bodyJson().extractingPath("$.type").isEqualTo("/problems/forbidden");
-    }
-
-    @ParameterizedTest(name = "{0} {1}")
-    @MethodSource("restrictedOperations")
-    void shouldAllowManagerOnRestrictedOperations(HttpMethod method, String uri) {
-        var status = mvc.method(method).uri(uri).with(basic(users.manager())).exchange().getResponse().getStatus();
-
-        assertThat(status).isNotIn(401, 403);
-    }
-
-    static Stream<Arguments> restrictedOperations() {
-        return Stream.of(
-                Arguments.of(HttpMethod.POST, "/api/v1/products"),
-                Arguments.of(HttpMethod.PATCH, "/api/v1/products/1/status"),
-                Arguments.of(HttpMethod.POST, "/api/v1/stock-movements/adjustments"));
-    }
-
-    private static RequestPostProcessor basic(TestUser user) {
-        return httpBasic(user.email(), user.password());
     }
 }

@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.stockflow.TestcontainersConfiguration;
 import com.stockflow.support.ConcurrentRequests;
 import com.stockflow.support.TestProducts;
+import com.stockflow.support.TestTokens;
 import com.stockflow.support.TestUsers;
 import com.stockflow.support.TestUsers.TestUser;
 import java.math.BigDecimal;
@@ -20,6 +21,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.web.client.RestClient;
@@ -33,6 +35,9 @@ class InventoryConcurrencyTests {
 
     @Autowired
     private JdbcClient jdbc;
+
+    @Autowired
+    private TestTokens tokens;
 
     private RestClient operator;
     private RestClient manager;
@@ -251,7 +256,7 @@ class InventoryConcurrencyTests {
     private RestClient client(TestUser user) {
         return RestClient.builder()
                 .baseUrl("http://localhost:" + port)
-                .defaultHeaders(headers -> headers.setBasicAuth(user.email(), user.password()))
+                .defaultHeaders(headers -> headers.set(HttpHeaders.AUTHORIZATION, tokens.header(user)))
                 .build();
     }
 }

@@ -1,9 +1,9 @@
 package com.stockflow.catalog;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic;
 
 import com.stockflow.TestcontainersConfiguration;
+import com.stockflow.support.TestTokens;
 import com.stockflow.support.TestUsers;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -33,6 +33,9 @@ class ProductControllerTests {
     @Autowired
     private JdbcClient jdbc;
 
+    @Autowired
+    private TestTokens tokens;
+
     private RequestPostProcessor manager;
     private RequestPostProcessor operator;
 
@@ -41,8 +44,8 @@ class ProductControllerTests {
         var users = new TestUsers(jdbc);
         var managerUser = users.manager();
         var operatorUser = users.operator();
-        manager = httpBasic(managerUser.email(), managerUser.password());
-        operator = httpBasic(operatorUser.email(), operatorUser.password());
+        manager = tokens.bearer(managerUser);
+        operator = tokens.bearer(operatorUser);
     }
 
     @Test
