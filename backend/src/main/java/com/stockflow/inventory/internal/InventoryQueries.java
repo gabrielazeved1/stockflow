@@ -3,6 +3,7 @@ package com.stockflow.inventory.internal;
 import com.stockflow.catalog.UnitOfMeasure;
 import com.stockflow.inventory.MovementReason;
 import com.stockflow.inventory.MovementType;
+import com.stockflow.shared.LikePatterns;
 import com.stockflow.shared.PageResponse;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -55,7 +56,7 @@ class InventoryQueries {
             // o lado do nome repete a expressão do índice gin para que ele seja usado
             conditions.add("(p.sku = :sku OR immutable_unaccent(lower(p.name)) LIKE immutable_unaccent(lower(:pattern)) ESCAPE '\\')");
             params.put("sku", q.strip().toUpperCase(Locale.ROOT));
-            params.put("pattern", "%" + escapeLike(q.strip()) + "%");
+            params.put("pattern", "%" + LikePatterns.escape(q.strip()) + "%");
         }
         if (belowMinimum) {
             conditions.add("p.active AND b.quantity < p.min_quantity");
@@ -131,10 +132,6 @@ class InventoryQueries {
 
     private static String where(List<String> conditions) {
         return conditions.isEmpty() ? "" : "WHERE " + String.join(" AND ", conditions);
-    }
-
-    private static String escapeLike(String text) {
-        return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
     }
 
     private static MovementResponse mapMovement(ResultSet rs, int rowNum) throws SQLException {
