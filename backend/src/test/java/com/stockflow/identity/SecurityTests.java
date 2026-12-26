@@ -167,4 +167,40 @@ class SecurityTests {
 
         assertThat(status).isNotIn(401, 403);
     }
+
+    // lista de rotas e métodos do contrato da fase 4, conferida contra o openapi gerado (SC-007)
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "get /api/v1/categories", "post /api/v1/categories", "put /api/v1/categories/{id}",
+            "patch /api/v1/categories/{id}/status",
+            "get /api/v1/products", "post /api/v1/products", "put /api/v1/products/{id}",
+            "patch /api/v1/products/{id}/status",
+            "get /api/v1/suppliers", "post /api/v1/suppliers", "get /api/v1/suppliers/{id}",
+            "put /api/v1/suppliers/{id}", "patch /api/v1/suppliers/{id}/status",
+            "post /api/v1/stock-movements/inbound", "post /api/v1/stock-movements/outbound",
+            "get /api/v1/audit-logs"
+    })
+    void shouldDocumentEveryEndpointOfTheCatalogContract(String operation) {
+        var parts = operation.split(" ");
+        var docs = mvc.get().uri("/v3/api-docs").exchange();
+
+        assertThat(docs).bodyJson().hasPath("$.paths['" + parts[1] + "']." + parts[0]);
+        assertThat(docs).bodyJson().hasPath("$.paths['" + parts[1] + "']." + parts[0]
+                + ".responses.default.content['application/problem+json']");
+    }
+
+    @Test
+    void shouldDocumentSupplierFieldsOnMovementAndAuditLogShape() {
+        var docs = mvc.get().uri("/v3/api-docs").exchange();
+
+        assertThat(docs).bodyJson().hasPath("$.components.schemas.MovementResponse.properties.supplierId");
+        assertThat(docs).bodyJson().hasPath("$.components.schemas.MovementResponse.properties.supplierName");
+        assertThat(docs).bodyJson().hasPath("$.components.schemas.InboundRequest.properties.supplierId");
+        assertThat(docs).bodyJson().hasPath("$.components.schemas.OutboundRequest.properties.supplierId");
+        assertThat(docs).bodyJson().hasPath("$.components.schemas.ProductResponse.properties.version");
+        assertThat(docs).bodyJson().hasPath("$.components.schemas.UpdateProductRequest.properties.version");
+        assertThat(docs).bodyJson().doesNotHavePath("$.components.schemas.UpdateProductRequest.properties.sku");
+        assertThat(docs).bodyJson().doesNotHavePath("$.components.schemas.UpdateProductRequest.properties.unit");
+        assertThat(docs).bodyJson().hasPath("$.components.schemas.AuditLogResponse.properties.changes");
+    }
 }
