@@ -96,6 +96,7 @@ class PermissionMatrixTests {
             everyone(HttpMethod.POST, "/api/v1/auth/logout"),
             adminOnly(HttpMethod.POST, "/api/v1/users"),
             adminOnly(HttpMethod.GET, "/api/v1/users"),
+            adminOnly(HttpMethod.GET, "/api/v1/audit-logs"),
             adminOnly(HttpMethod.GET, "/api/v1/users/{id}"),
             adminOnly(HttpMethod.PUT, "/api/v1/users/{id}"),
             adminOnly(HttpMethod.PATCH, "/api/v1/users/{id}/status"),

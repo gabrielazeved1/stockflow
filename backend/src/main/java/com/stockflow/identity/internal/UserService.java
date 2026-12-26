@@ -1,12 +1,18 @@
 package com.stockflow.identity.internal;
 
+import com.stockflow.shared.AuditAction;
+import com.stockflow.shared.AuditEntityType;
+import com.stockflow.shared.AuditEvent;
 import com.stockflow.shared.BusinessRuleException;
+import com.stockflow.shared.ChangeSet;
 import com.stockflow.shared.DomainException;
 import com.stockflow.shared.DuplicateResourceException;
 import com.stockflow.shared.ProblemType;
 import com.stockflow.shared.PageResponse;
 import com.stockflow.shared.ResourceNotFoundException;
+import java.util.Map;
 import org.hibernate.exception.ConstraintViolationException;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Pageable;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -23,13 +29,15 @@ class UserService {
     private final PasswordEncoder passwordEncoder;
     private final RefreshTokens refreshTokens;
     private final JdbcClient jdbc;
+    private final ApplicationEventPublisher events;
 
     UserService(UserRepository users, PasswordEncoder passwordEncoder, RefreshTokens refreshTokens,
-            JdbcClient jdbc) {
+            JdbcClient jdbc, ApplicationEventPublisher events) {
         this.users = users;
         this.passwordEncoder = passwordEncoder;
         this.refreshTokens = refreshTokens;
         this.jdbc = jdbc;
+        this.events = events;
     }
 
     @Transactional
@@ -39,7 +47,13 @@ class UserService {
         }
         var user = new User(request.name(), request.email(), passwordEncoder.encode(request.password()),
                 request.role());
-        return UserResponse.from(saveCheckingEmail(user));
+        var saved = saveCheckingEmail(user);
+        audit(AuditAction.CREATED, saved, new ChangeSet()
+                .change("name", null, saved.getName())
+                .change("email", null, saved.getEmail())
+                .change("role", null, saved.getRole())
+                .change("active", null, saved.isActive()));
+        return UserResponse.from(saved);
     }
 
     // a checagem prévia não impede a corrida, quem decide é o índice único
@@ -73,10 +87,17 @@ class UserService {
                 refuseLosingLastActiveAdmin(user);
             }
         }
+        var changes = new ChangeSet()
+                .change("name", user.getName(), request.name())
+                .change("email", user.getEmail(), request.email())
+                .change("role", user.getRole(), request.role());
         user.rename(request.name());
         user.changeEmail(request.email());
         user.changeRole(request.role());
         var saved = saveCheckingEmail(user);
+        if (!changes.isEmpty()) {
+            audit(AuditAction.UPDATED, saved, changes);
+        }
         if (roleChanged) {
             // o perfil novo só vale em um acesso novo, a renovação não pode manter a sessão do perfil antigo
             refreshTokens.revokeAllOf(id);
@@ -88,6 +109,7 @@ class UserService {
     UserResponse changeStatus(long actorId, long id, boolean active) {
         lockAdminInvariant();
         var user = users.findById(id).orElseThrow(() -> notFound(id));
+        var wasActive = user.isActive();
         if (active) {
             user.activate();
         } else {
@@ -96,7 +118,12 @@ class UserService {
             user.deactivate();
             refreshTokens.revokeAllOf(id);
         }
-        return UserResponse.from(users.saveAndFlush(user));
+        var saved = users.saveAndFlush(user);
+        if (wasActive != active) {
+            audit(active ? AuditAction.ACTIVATED : AuditAction.DEACTIVATED, saved,
+                    new ChangeSet().change("active", wasActive, active));
+        }
+        return UserResponse.from(saved);
     }
 
     @Transactional
@@ -107,6 +134,9 @@ class UserService {
         }
         user.changePasswordHash(passwordEncoder.encode(request.newPassword()));
         users.saveAndFlush(user);
+        // o registro diz só que a senha mudou, nunca o valor nem o hash
+        events.publishEvent(new AuditEvent(AuditEntityType.USER, actorId, AuditAction.UPDATED,
+                Map.of("password", "changed")));
         // quem tinha a senha antiga não pode continuar renovando a sessão com ela
         refreshTokens.revokeAllOf(actorId);
     }
@@ -147,6 +177,10 @@ class UserService {
         if (isActiveAdmin && !users.existsOtherActiveAdmin(target.getId())) {
             throw new BusinessRuleException("O sistema precisa de pelo menos um administrador ativo.");
         }
+    }
+
+    private void audit(AuditAction action, User user, ChangeSet changes) {
+        events.publishEvent(new AuditEvent(AuditEntityType.USER, user.getId(), action, changes.asMap()));
     }
 
     private static ResourceNotFoundException notFound(long id) {
