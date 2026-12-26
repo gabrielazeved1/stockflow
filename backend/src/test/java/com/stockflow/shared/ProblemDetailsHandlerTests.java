@@ -56,6 +56,31 @@ class ProblemDetailsHandlerTests {
     }
 
     @Test
+    void shouldNameTheFieldWhenAnEnumValueIsNotAccepted() throws Exception {
+        var result = mvc.post().uri("/probe/enum")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"kind\":\"INEXISTENTE\"}")
+                .exchange();
+
+        assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
+        assertThat(result).bodyJson().extractingPath("$.type").isEqualTo("/problems/validation-error");
+        assertThat(result).bodyJson().extractingPath("$.errors[0].field").isEqualTo("kind");
+        assertThat(result.getResponse().getContentAsString()).doesNotContain("com.stockflow");
+    }
+
+    @Test
+    void shouldReportMalformedJsonWithoutFieldList() {
+        var result = mvc.post().uri("/probe/enum")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{kind:")
+                .exchange();
+
+        assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
+        assertThat(result).bodyJson().extractingPath("$.type").isEqualTo("/problems/validation-error");
+        assertThat(result).bodyJson().doesNotHavePath("$.errors");
+    }
+
+    @Test
     void shouldReportMissingIdempotencyKey() {
         var result = mvc.get().uri("/probe/idempotent").exchange();
 
@@ -107,6 +132,10 @@ class ProblemDetailsHandlerTests {
         void validation(@Valid @RequestBody ProbeRequest request) {
         }
 
+        @PostMapping("/probe/enum")
+        void enumField(@RequestBody ProbeEnumRequest request) {
+        }
+
         @GetMapping("/probe/idempotent")
         void idempotent(@RequestHeader("Idempotency-Key") String key) {
         }
@@ -120,5 +149,10 @@ class ProblemDetailsHandlerTests {
         void unexpected() {
             throw new IllegalStateException("segredo interno");
         }
+    }
+
+    enum ProbeKind { A, B }
+
+    record ProbeEnumRequest(ProbeKind kind) {
     }
 }
