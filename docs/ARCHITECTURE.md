@@ -88,13 +88,51 @@ Os endpoints de movimentação exigem o header `Idempotency-Key`. Um reenvio, co
 
 ## Segurança
 
-- Access token JWT de 15 minutos, validado pelo OAuth2 Resource Server do Spring Security.
-- Refresh token opaco e rotativo, guardado como hash no banco e enviado em cookie `HttpOnly`.
-- Perfil e status do usuário são lidos do banco a cada requisição, então a desativação tem efeito imediato.
-- Perfis `ADMIN`, `MANAGER` e `OPERATOR`, com autorização aplicada no backend.
-- Senhas com BCrypt.
+### Acesso e renovação
 
-Estado atual: enquanto o JWT da Fase 3 não chega, a API usa HTTP Basic contra a tabela `users`, com as mesmas regras de perfil e usuário ativo. O primeiro `ADMIN` é criado a partir das variáveis `STOCKFLOW_ADMIN_EMAIL` e `STOCKFLOW_ADMIN_PASSWORD`.
+- **Access token** JWT HS256 de 15 minutos, validado pelo OAuth2 Resource Server do Spring Security, sem tolerância de relógio. Leva só `sub`, `iat`, `exp` e `jti`. O segredo vem de `STOCKFLOW_JWT_SECRET` e a API não sobe sem ele.
+- **Refresh token** opaco de 256 bits, válido por 7 dias, enviado em cookie `HttpOnly`, `Secure`, `SameSite=Strict` e `Path=/api/v1/auth`. O banco guarda apenas o SHA-256.
+- **Perfil e status** não vão no token. Cada requisição relê o usuário no banco, então desativação e troca de perfil valem na chamada seguinte.
+- `Authorization` é ignorado em `/auth/login` e `/auth/refresh`, para um acesso expirado não impedir a renovação.
+
+### Login sem vazamento
+
+O login sempre compara a senha uma única vez, contra um hash fictício quando o e-mail não existe. E-mail inexistente, usuário inativo e senha errada devolvem a mesma resposta `401`, no mesmo tempo aproximado.
+
+### Rotação e reutilização
+
+```mermaid
+sequenceDiagram
+    participant C as Cliente
+    participant A as API
+    participant D as Banco
+    C->>A: POST /auth/refresh (cookie)
+    A->>D: UPDATE ... SET revoked_at WHERE hash AND ativo RETURNING user_id
+    alt linha afetada
+        A-->>C: 200, novo acesso e novo cookie
+    else token já revogado e ainda válido
+        A->>D: revoga todas as credenciais do usuário
+        A-->>C: 401
+    else desconhecido ou expirado
+        A-->>C: 401
+    end
+```
+
+Conferir e consumir a credencial é um único `UPDATE` condicional, então de duas renovações simultâneas só uma vence (CT-09). A revogação em massa fica fora do rollback do `401`.
+
+### Revogação de sessões
+
+Desativar o usuário, mudar o perfil e trocar a própria senha revogam todas as credenciais de renovação na mesma transação. Editar só nome ou e-mail não revoga.
+
+### Último administrador
+
+Toda operação que pode tirar um ADMIN ativo (desativar, rebaixar) toma antes um `pg_advisory_xact_lock` global, depois confere se existe outro ADMIN ativo. Sem o lock, dois ADMINs se desativando juntos passariam os dois pela checagem (CT-08). Ninguém desativa a si mesmo nem altera o próprio perfil.
+
+### Autorização
+
+- Perfis `ADMIN`, `MANAGER` e `OPERATOR`, aplicados no backend por regra de URL.
+- A matriz do PRD §3.1 é testada por endpoint e por perfil. Um teste percorre os mapeamentos da API e falha quando um endpoint novo nasce sem linha na matriz.
+- Senhas com BCrypt, de 10 caracteres a 72 bytes (limite do algoritmo).
 
 ## Persistência
 
@@ -114,5 +152,5 @@ Todas as respostas de erro seguem a **RFC 9457 (Problem Details)**, com um `type
 ## Testes
 
 - Integração com **PostgreSQL real via Testcontainers**, nunca banco em memória, porque a semântica de locks importa.
-- Cenários de concorrência que disparam requisições simultâneas e verificam saldo final e histórico.
+- Cenários de concorrência que disparam requisições simultâneas e verificam saldo final, histórico, sessões e o número de administradores ativos.
 - Teste de arquitetura do Spring Modulith no CI.
