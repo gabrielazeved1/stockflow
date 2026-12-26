@@ -31,6 +31,9 @@ class AdminBootstrapTests {
     @Autowired
     private JdbcClient jdbc;
 
+    @Autowired
+    private AuthService authService;
+
     @BeforeEach
     void withoutAdmins() {
         // o banco é compartilhado entre os testes, o rollback desfaz o rebaixamento
@@ -47,6 +50,16 @@ class AdminBootstrapTests {
                 .single();
         assertThat(hash).startsWith("{bcrypt}");
         assertThat(passwordEncoder.matches(PASSWORD, hash)).isTrue();
+    }
+
+    @Test
+    void shouldLetBootstrappedAdminLogIn() throws Exception {
+        bootstrap(EMAIL, PASSWORD).run(null);
+
+        var session = authService.login(EMAIL, PASSWORD);
+
+        assertThat(session.accessToken()).isNotBlank();
+        assertThat(session.refreshToken()).isNotBlank();
     }
 
     @Test
