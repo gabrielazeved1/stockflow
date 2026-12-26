@@ -18,12 +18,14 @@ record MovementResponse(
         BigDecimal unitCost,
         String notes,
         long createdBy,
-        Instant occurredAt) {
+        Instant occurredAt,
+        Long supplierId,
+        String supplierName) {
 
-    static MovementResponse from(MovementRecord movement, String sku) {
+    static MovementResponse from(MovementRecord movement, String sku, String supplierName) {
         return new MovementResponse(movement.id(), movement.productId(), sku, movement.type(), movement.reason(),
                 movement.quantityDelta(), movement.balanceBefore(), movement.balanceAfter(),
                 movement.countedQuantity(), movement.unitCost(), movement.notes(), movement.createdBy(),
-                movement.occurredAt());
+                movement.occurredAt(), movement.supplierId(), supplierName);
     }
 }

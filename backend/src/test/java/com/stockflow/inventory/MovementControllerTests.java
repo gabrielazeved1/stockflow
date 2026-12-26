@@ -3,6 +3,7 @@ package com.stockflow.inventory;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.stockflow.TestcontainersConfiguration;
+import com.stockflow.support.TestSuppliers;
 import com.stockflow.support.TestTokens;
 import com.stockflow.support.TestUsers;
 import com.stockflow.support.TestUsers.TestUser;
@@ -58,11 +59,13 @@ class MovementControllerTests {
     @Test
     void shouldRegisterInboundAndIncreaseBalance() {
         var productId = createProduct("UN");
+        var supplierId = TestSuppliers.insert(jdbc, true);
         var before = Instant.now();
 
         var result = post(INBOUND, """
-                {"productId": %d, "quantity": 20, "reason": "PURCHASE", "unitCost": 150, "notes": "NF 123"}
-                """.formatted(productId));
+                {"productId": %d, "quantity": 20, "reason": "PURCHASE", "unitCost": 150, "notes": "NF 123",
+                 "supplierId": %d}
+                """.formatted(productId, supplierId));
 
         assertThat(result).hasStatus(HttpStatus.CREATED);
         assertThat(result.getResponse().getHeader(HttpHeaders.LOCATION)).matches(".*/api/v1/stock-movements/\\d+");
@@ -92,7 +95,7 @@ class MovementControllerTests {
 
     @ParameterizedTest
     @ValueSource(strings = {
-            "{\"productId\": %d, \"quantity\": 5, \"reason\": \"PURCHASE\"}",
+            "{\"productId\": %1$d, \"quantity\": 5, \"reason\": \"PURCHASE\", \"supplierId\": %2$d}",
             "{\"productId\": %d, \"quantity\": 5, \"reason\": \"CUSTOMER_RETURN\", \"unitCost\": 10}",
             "{\"productId\": %d, \"quantity\": 0, \"reason\": \"CUSTOMER_RETURN\"}",
             "{\"productId\": %d, \"quantity\": -1, \"reason\": \"CUSTOMER_RETURN\"}",
@@ -101,8 +104,9 @@ class MovementControllerTests {
     })
     void shouldRejectInvalidInbound(String template) {
         var productId = createProduct("UN");
+        var supplierId = TestSuppliers.insert(jdbc, true);
 
-        var result = post(INBOUND, template.formatted(productId));
+        var result = post(INBOUND, template.formatted(productId, supplierId));
 
         assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
         assertThat(result).bodyJson().extractingPath("$.type").isEqualTo("/problems/validation-error");
@@ -204,13 +208,14 @@ class MovementControllerTests {
     }
 
     @Test
-    void shouldAcceptReturnToSupplierWithoutSupplier() {
+    void shouldAcceptReturnToSupplierWithSupplier() {
         var productId = createProduct("KG");
         stock(productId, "2.5");
+        var supplierId = TestSuppliers.insert(jdbc, true);
 
         var result = post(OUTBOUND, """
-                {"productId": %d, "quantity": 0.75, "reason": "RETURN_TO_SUPPLIER"}
-                """.formatted(productId));
+                {"productId": %d, "quantity": 0.75, "reason": "RETURN_TO_SUPPLIER", "supplierId": %d}
+                """.formatted(productId, supplierId));
 
         assertThat(result).hasStatus(HttpStatus.CREATED);
         assertThat(balance(productId)).isEqualByComparingTo("1.75");

@@ -23,4 +23,9 @@ public enum MovementReason {
     public boolean belongsTo(MovementType type) {
         return this.type == type;
     }
+
+    // rn18: compra e devolução ao fornecedor sempre têm fornecedor, os demais motivos nunca
+    public boolean requiresSupplier() {
+        return this == PURCHASE || this == RETURN_TO_SUPPLIER;
+    }
 }

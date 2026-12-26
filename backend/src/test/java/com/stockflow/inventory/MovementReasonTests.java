@@ -32,4 +32,12 @@ class MovementReasonTests {
         assertThat(MovementReason.INVENTORY_COUNT.belongsTo(MovementType.ADJUSTMENT)).isTrue();
         assertThat(MovementReason.PURCHASE.belongsTo(MovementType.ADJUSTMENT)).isFalse();
     }
+
+    @Test
+    void shouldRequireSupplierOnlyForPurchaseAndReturnToSupplier() {
+        var requiring = Arrays.stream(MovementReason.values()).filter(MovementReason::requiresSupplier)
+                .collect(Collectors.toSet());
+
+        assertThat(requiring).containsExactlyInAnyOrder(MovementReason.PURCHASE, MovementReason.RETURN_TO_SUPPLIER);
+    }
 }

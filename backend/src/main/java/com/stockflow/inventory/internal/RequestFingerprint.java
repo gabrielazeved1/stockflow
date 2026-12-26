@@ -14,14 +14,22 @@ final class RequestFingerprint {
     }
 
     static String of(MovementType type, long productId, BigDecimal quantity, MovementReason reason,
-            BigDecimal unitCost, String notes) {
+            BigDecimal unitCost, String notes, Long supplierId) {
         var canonical = new StringBuilder();
         for (var field : new String[] {type.name(), Long.toString(productId), plain(quantity), reason.name(),
                 plain(unitCost), notes}) {
-            // prefixo de tamanho evita que dois pedidos diferentes gerem o mesmo texto canônico
-            canonical.append(field == null ? "-" : field.length() + ":" + field).append(';');
+            append(canonical, field);
+        }
+        // só entra quando informado, senão o hash das movimentações já gravadas deixaria de bater (research R7)
+        if (supplierId != null) {
+            append(canonical, supplierId.toString());
         }
         return sha256(canonical.toString());
+    }
+
+    // prefixo de tamanho evita que dois pedidos diferentes gerem o mesmo texto canônico
+    private static void append(StringBuilder canonical, String field) {
+        canonical.append(field == null ? "-" : field.length() + ":" + field).append(';');
     }
 
     private static String plain(BigDecimal value) {

@@ -33,7 +33,10 @@ class InventoryQueries {
             """;
 
     private static final String MOVEMENT_SELECT = """
-            SELECT m.*, p.sku FROM stock_movements m JOIN products p ON p.id = m.product_id
+            SELECT m.*, p.sku, s.legal_name AS supplier_name
+            FROM stock_movements m
+            JOIN products p ON p.id = m.product_id
+            LEFT JOIN suppliers s ON s.id = m.supplier_id
             """;
 
     private final JdbcClient jdbc;
@@ -135,7 +138,7 @@ class InventoryQueries {
     }
 
     private static MovementResponse mapMovement(ResultSet rs, int rowNum) throws SQLException {
-        return MovementResponse.from(StockLedger.map(rs, rowNum), rs.getString("sku"));
+        return MovementResponse.from(StockLedger.map(rs, rowNum), rs.getString("sku"), rs.getString("supplier_name"));
     }
 
     private static BalanceResponse mapBalance(ResultSet rs, int rowNum) throws SQLException {

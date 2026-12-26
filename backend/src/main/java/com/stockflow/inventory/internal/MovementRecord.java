@@ -19,5 +19,6 @@ record MovementRecord(
         String idempotencyKey,
         String requestHash,
         long createdBy,
-        Instant occurredAt) {
+        Instant occurredAt,
+        Long supplierId) {
 }

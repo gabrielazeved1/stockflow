@@ -11,5 +11,6 @@ record OutboundRequest(
         @NotNull Long productId,
         @NotNull @Positive @Digits(integer = 11, fraction = 3) BigDecimal quantity,
         @NotNull MovementReason reason,
-        @Size(max = 500) String notes) {
+        @Size(max = 500) String notes,
+        Long supplierId) {
 }

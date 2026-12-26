@@ -10,6 +10,8 @@ import com.stockflow.shared.BusinessRuleException;
 import com.stockflow.shared.DomainException;
 import com.stockflow.shared.InactiveResourceException;
 import com.stockflow.shared.ProblemType;
+import com.stockflow.supplier.SupplierCatalog;
+import com.stockflow.supplier.SupplierSnapshot;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
@@ -21,11 +23,14 @@ import org.springframework.transaction.annotation.Transactional;
 class MovementService {
 
     private final ProductCatalog catalog;
+    private final SupplierCatalog supplierCatalog;
     private final StockLedger ledger;
     private final CurrentUser currentUser;
 
-    MovementService(ProductCatalog catalog, StockLedger ledger, CurrentUser currentUser) {
+    MovementService(ProductCatalog catalog, SupplierCatalog supplierCatalog, StockLedger ledger,
+            CurrentUser currentUser) {
         this.catalog = catalog;
+        this.supplierCatalog = supplierCatalog;
         this.ledger = ledger;
         this.currentUser = currentUser;
     }
@@ -33,7 +38,7 @@ class MovementService {
     @Transactional
     RecordedMovement recordInbound(InboundRequest request, String idempotencyKey) {
         var hash = RequestFingerprint.of(MovementType.INBOUND, request.productId(), request.quantity(),
-                request.reason(), request.unitCost(), request.notes());
+                request.reason(), request.unitCost(), request.notes(), request.supplierId());
         return replayOrRecord(idempotencyKey, hash, userId -> {
             var product = lockActiveProduct(request.productId());
             requireQuantityForUnit(product, request.quantity(), "quantity");
@@ -42,24 +47,26 @@ class MovementService {
             if (purchase != (request.unitCost() != null)) {
                 throw invalid("unitCost", purchase ? "é obrigatório em compras" : "só é permitido em compras");
             }
+            var supplier = lockActiveSupplier(request.reason(), request.supplierId());
 
             var after = ledger.applyDelta(product.id(), request.quantity())
                     .orElseThrow(() -> new IllegalStateException("saldo ausente para o produto " + product.id()));
             var movement = ledger.insertMovement(new NewMovement(product.id(), MovementType.INBOUND,
                     request.reason(), request.quantity(), after.subtract(request.quantity()), after, null,
-                    request.unitCost(), request.notes(), idempotencyKey, hash, userId));
-            return MovementResponse.from(movement, product.sku());
+                    request.unitCost(), request.notes(), idempotencyKey, hash, userId, request.supplierId()));
+            return MovementResponse.from(movement, product.sku(), supplier == null ? null : supplier.legalName());
         });
     }
 
     @Transactional
     RecordedMovement recordOutbound(OutboundRequest request, String idempotencyKey) {
         var hash = RequestFingerprint.of(MovementType.OUTBOUND, request.productId(), request.quantity(),
-                request.reason(), null, request.notes());
+                request.reason(), null, request.notes(), request.supplierId());
         return replayOrRecord(idempotencyKey, hash, userId -> {
             var product = lockActiveProduct(request.productId());
             requireQuantityForUnit(product, request.quantity(), "quantity");
             requireReasonOf(MovementType.OUTBOUND, request.reason());
+            var supplier = lockActiveSupplier(request.reason(), request.supplierId());
 
             var delta = request.quantity().negate();
             var after = ledger.applyDelta(product.id(), delta)
@@ -67,8 +74,8 @@ class MovementService {
                             ledger.currentBalance(product.id()), request.quantity()));
             var movement = ledger.insertMovement(new NewMovement(product.id(), MovementType.OUTBOUND,
                     request.reason(), delta, after.subtract(delta), after, null, null, request.notes(),
-                    idempotencyKey, hash, userId));
-            return MovementResponse.from(movement, product.sku());
+                    idempotencyKey, hash, userId, request.supplierId()));
+            return MovementResponse.from(movement, product.sku(), supplier == null ? null : supplier.legalName());
         });
     }
 
@@ -77,7 +84,7 @@ class MovementService {
         var counted = request.countedQuantity();
         var justification = request.justification().strip();
         var hash = RequestFingerprint.of(MovementType.ADJUSTMENT, request.productId(), counted,
-                MovementReason.INVENTORY_COUNT, null, justification);
+                MovementReason.INVENTORY_COUNT, null, justification, null);
         return replayOrRecord(idempotencyKey, hash, userId -> {
             var product = lockActiveProduct(request.productId());
             requireQuantityForUnit(product, counted, "countedQuantity");
@@ -93,8 +100,8 @@ class MovementService {
             ledger.setBalance(product.id(), counted);
             var movement = ledger.insertMovement(new NewMovement(product.id(), MovementType.ADJUSTMENT,
                     MovementReason.INVENTORY_COUNT, delta, before, counted, counted, null, justification,
-                    idempotencyKey, hash, userId));
-            return MovementResponse.from(movement, product.sku());
+                    idempotencyKey, hash, userId, null));
+            return MovementResponse.from(movement, product.sku(), null);
         });
     }
 
@@ -108,7 +115,7 @@ class MovementService {
             if (!stored.movement().requestHash().equals(hash)) {
                 throw new IdempotencyKeyReusedException(key);
             }
-            return new RecordedMovement(MovementResponse.from(stored.movement(), stored.sku()), true);
+            return new RecordedMovement(MovementResponse.from(stored.movement(), stored.sku(), stored.supplierName()), true);
         }
         return new RecordedMovement(record.apply(userId), false);
     }
@@ -119,6 +126,23 @@ class MovementService {
             throw new InactiveResourceException("O produto " + product.sku() + " está inativo");
         }
         return product;
+    }
+
+    // rn18: o fornecedor é exigido ou proibido pelo motivo, e o lock vem depois do produto e antes do saldo
+    private SupplierSnapshot lockActiveSupplier(MovementReason reason, Long supplierId) {
+        if (reason.requiresSupplier() != (supplierId != null)) {
+            throw invalid("supplierId", reason.requiresSupplier()
+                    ? "é obrigatório em " + reason
+                    : "só é permitido em compras e devoluções ao fornecedor");
+        }
+        if (supplierId == null) {
+            return null;
+        }
+        var supplier = supplierCatalog.lockForMovement(supplierId);
+        if (!supplier.active()) {
+            throw new InactiveResourceException("O fornecedor " + supplier.legalName() + " está inativo");
+        }
+        return supplier;
     }
 
     private static void requireQuantityForUnit(ProductSnapshot product, BigDecimal quantity, String field) {
