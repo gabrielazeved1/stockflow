@@ -17,5 +17,13 @@ record CreateProductRequest(
         String sku,
         @NotBlank @Size(max = 150) String name,
         @NotNull UnitOfMeasure unit,
-        @PositiveOrZero @Digits(integer = 11, fraction = 3) BigDecimal minQuantity) {
+        @PositiveOrZero @Digits(integer = 11, fraction = 3) BigDecimal minQuantity,
+        @Size(max = 1000) String description,
+        Long categoryId,
+        @PositiveOrZero @Digits(integer = 15, fraction = 4) BigDecimal costPrice,
+        @PositiveOrZero @Digits(integer = 15, fraction = 4) BigDecimal salePrice) {
+
+    CreateProductRequest {
+        description = ProductText.optional(description);
+    }
 }

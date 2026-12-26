@@ -15,4 +15,6 @@ interface ProductRepository extends JpaRepository<Product, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select p from Product p where p.id = :id")
     Optional<Product> findForUpdateById(long id);
+
+    boolean existsByCategoryIdAndActiveTrue(long categoryId);
 }

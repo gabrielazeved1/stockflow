@@ -74,7 +74,13 @@ class PermissionMatrixTests {
     private static final List<Row> MATRIX = List.of(
             management(HttpMethod.POST, "/api/v1/products"),
             everyone(HttpMethod.GET, "/api/v1/products/{id}"),
+            everyone(HttpMethod.GET, "/api/v1/products"),
+            management(HttpMethod.PUT, "/api/v1/products/{id}"),
             management(HttpMethod.PATCH, "/api/v1/products/{id}/status"),
+            everyone(HttpMethod.GET, "/api/v1/categories"),
+            management(HttpMethod.POST, "/api/v1/categories"),
+            management(HttpMethod.PUT, "/api/v1/categories/{id}"),
+            management(HttpMethod.PATCH, "/api/v1/categories/{id}/status"),
             everyone(HttpMethod.POST, "/api/v1/stock-movements/inbound"),
             everyone(HttpMethod.POST, "/api/v1/stock-movements/outbound"),
             management(HttpMethod.POST, "/api/v1/stock-movements/adjustments"),
