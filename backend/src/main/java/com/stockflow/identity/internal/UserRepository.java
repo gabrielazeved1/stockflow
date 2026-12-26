@@ -10,5 +10,14 @@ public interface UserRepository extends JpaRepository<User, Long> {
     @Query("select u from User u where lower(u.email) = lower(:email)")
     Optional<User> findByEmailIgnoreCase(String email);
 
+    @Query("select count(u) > 0 from User u where lower(u.email) = lower(:email)")
+    boolean existsByEmailIgnoreCase(String email);
+
     boolean existsByRole(Role role);
+
+    boolean existsByRoleAndActiveTrueAndIdNot(Role role, Long excludedId);
+
+    default boolean existsOtherActiveAdmin(Long excludedId) {
+        return existsByRoleAndActiveTrueAndIdNot(Role.ADMIN, excludedId);
+    }
 }
