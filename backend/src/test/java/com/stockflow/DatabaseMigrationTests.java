@@ -148,6 +148,54 @@ class DatabaseMigrationTests {
                 .hasMessageContaining("imutável");
     }
 
+    @Test
+    void shouldRejectDuplicateRefreshTokenHash() {
+        var userId = insertUser(uniqueEmail(), "OPERATOR");
+        var hash = tokenHash();
+        insertRefreshToken(userId, hash);
+
+        assertThatThrownBy(() -> insertRefreshToken(userId, hash)).isInstanceOf(DataAccessException.class);
+    }
+
+    @Test
+    void shouldRejectRefreshTokenOfUnknownUser() {
+        assertThatThrownBy(() -> insertRefreshToken(Long.MAX_VALUE, tokenHash()))
+                .isInstanceOf(DataAccessException.class);
+    }
+
+    @Test
+    void shouldAcceptRefreshTokenWithoutRevocationDate() {
+        var userId = insertUser(uniqueEmail(), "OPERATOR");
+
+        assertThatCode(() -> insertRefreshToken(userId, tokenHash())).doesNotThrowAnyException();
+    }
+
+    @Test
+    void shouldIndexActiveRefreshTokensByUser() {
+        var definition = jdbc.sql("""
+                SELECT indexdef FROM pg_indexes
+                WHERE indexname = 'ix_refresh_tokens_active_by_user'
+                """)
+                .query(String.class)
+                .single();
+
+        assertThat(definition).contains("(user_id)").contains("revoked_at IS NULL");
+    }
+
+    private void insertRefreshToken(long userId, String hash) {
+        jdbc.sql("""
+                INSERT INTO refresh_tokens (user_id, token_hash, expires_at)
+                VALUES (:userId, :hash, now() + interval '7 days')
+                """)
+                .param("userId", userId)
+                .param("hash", hash)
+                .update();
+    }
+
+    private static String tokenHash() {
+        return (UUID.randomUUID().toString() + UUID.randomUUID()).replace("-", "").substring(0, 64);
+    }
+
     private long insertUser(String email, String role) {
         return jdbc.sql("""
                 INSERT INTO users (name, email, password_hash, role)

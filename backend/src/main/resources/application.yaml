@@ -34,3 +34,7 @@ management:
 stockflow:
   security:
     bcrypt-strength: 12
+    jwt:
+      secret: ${STOCKFLOW_JWT_SECRET:}
+      access-ttl: 15m
+      refresh-ttl: 7d
