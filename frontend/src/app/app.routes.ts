@@ -7,6 +7,7 @@ import { adjustmentGuard } from './inventory/adjustment.guard';
 
 const everyone: Role[] = ['ADMIN', 'MANAGER', 'OPERATOR'];
 const managers: Role[] = ['ADMIN', 'MANAGER'];
+const admins: Role[] = ['ADMIN'];
 
 // cada tela declara em data os perfis e, se tiver, o item de menu: guarda, menu e tela inicial leem daqui
 export const routes: Routes = [
@@ -114,6 +115,34 @@ export const routes: Routes = [
         canMatch: [roleCanMatch],
         canActivate: [roleCanActivate],
         data: { roles: managers },
+      },
+      {
+        path: 'usuarios',
+        loadComponent: () => import('./users/user-list').then((m) => m.UserList),
+        canMatch: [roleCanMatch],
+        canActivate: [roleCanActivate],
+        data: { roles: admins, menu: { label: 'Usuários', order: 7 } },
+      },
+      {
+        path: 'usuarios/novo',
+        loadComponent: () => import('./users/user-form').then((m) => m.UserForm),
+        canMatch: [roleCanMatch],
+        canActivate: [roleCanActivate],
+        data: { roles: admins },
+      },
+      {
+        path: 'usuarios/:id/editar',
+        loadComponent: () => import('./users/user-form').then((m) => m.UserForm),
+        canMatch: [roleCanMatch],
+        canActivate: [roleCanActivate],
+        data: { roles: admins },
+      },
+      {
+        path: 'minha-senha',
+        loadComponent: () => import('./users/change-password').then((m) => m.ChangePassword),
+        canMatch: [roleCanMatch],
+        canActivate: [roleCanActivate],
+        data: { roles: everyone, menu: { label: 'Minha senha', order: 9 } },
       },
       {
         path: 'acesso-negado',

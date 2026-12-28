@@ -30,6 +30,7 @@ export class Login {
   protected readonly sending = signal(false);
   protected readonly failure = signal<string | null>(null);
   protected readonly sessionEnded = this.query.get('sessao') === 'expirada';
+  protected readonly passwordChanged = this.query.get('senha') === 'alterada';
 
   constructor() {
     if (this.session.status() === 'authenticated') {

@@ -1,0 +1,77 @@
+<header class="page-header">
+  <h1>Usuários</h1>
+  <a mat-flat-button routerLink="/usuarios/novo">Novo usuário</a>
+</header>
+
+@if (statusFailure(); as message) {
+  <div class="failure" role="alert">
+    <span>{{ message }}</span>
+    <button mat-button type="button" (click)="statusFailure.set(null)">Fechar</button>
+  </div>
+}
+
+@if (users.isLoading()) {
+  <mat-progress-bar mode="indeterminate" aria-label="Carregando usuários" />
+}
+
+@if (failure(); as message) {
+  <div class="failure" role="alert">
+    <span>{{ message }}</span>
+    <button mat-button type="button" (click)="users.reload()">Tentar de novo</button>
+  </div>
+} @else if (users.hasValue()) {
+  @let result = users.value();
+  @if (result.content.length === 0) {
+    <p class="empty">Nenhum usuário encontrado.</p>
+  } @else {
+    <table mat-table [dataSource]="result.content" class="table">
+      <ng-container matColumnDef="name">
+        <th mat-header-cell *matHeaderCellDef>Nome</th>
+        <td mat-cell *matCellDef="let user">{{ user.name }}</td>
+      </ng-container>
+      <ng-container matColumnDef="email">
+        <th mat-header-cell *matHeaderCellDef>E-mail</th>
+        <td mat-cell *matCellDef="let user">{{ user.email }}</td>
+      </ng-container>
+      <ng-container matColumnDef="role">
+        <th mat-header-cell *matHeaderCellDef>Perfil</th>
+        <td mat-cell *matCellDef="let user">{{ roleOf(user) }}</td>
+      </ng-container>
+      <ng-container matColumnDef="status">
+        <th mat-header-cell *matHeaderCellDef>Situação</th>
+        <td mat-cell *matCellDef="let user">
+          @if (user.active) {
+            <span class="badge">Ativo</span>
+          } @else {
+            <span class="badge inactive">Inativo</span>
+          }
+        </td>
+      </ng-container>
+      <ng-container matColumnDef="actions">
+        <th mat-header-cell *matHeaderCellDef><span class="visually-hidden">Ações</span></th>
+        <td mat-cell *matCellDef="let user" class="actions">
+          <a mat-button [routerLink]="['/usuarios', user.id, 'editar']">Editar</a>
+          @if (isMe(user)) {
+            <span class="badge">Você</span>
+          } @else {
+            <button mat-button type="button" [disabled]="changing() === user.id" (click)="toggleStatus(user)">
+              {{ user.active ? 'Desativar' : 'Ativar' }}
+            </button>
+          }
+        </td>
+      </ng-container>
+
+      <tr mat-header-row *matHeaderRowDef="columns"></tr>
+      <tr mat-row *matRowDef="let row; columns: columns"></tr>
+    </table>
+
+    <mat-paginator
+      [length]="result.totalElements"
+      [pageIndex]="pageIndex()"
+      [pageSize]="pageSize"
+      [hidePageSize]="true"
+      (page)="changePage($event)"
+      aria-label="Páginas de usuários"
+    />
+  }
+}

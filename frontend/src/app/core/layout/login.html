@@ -9,6 +9,9 @@
       @if (sessionEnded) {
         <p class="notice" role="status">Sua sessão terminou. Entre de novo para continuar.</p>
       }
+      @if (passwordChanged) {
+        <p class="notice" role="status">Senha alterada. Entre com a nova senha.</p>
+      }
       @if (failure(); as message) {
         <p class="failure" role="alert">{{ message }}</p>
       }

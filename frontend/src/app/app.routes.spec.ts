@@ -9,9 +9,9 @@ import { Role } from './core/format/labels';
 // tabela "menu por perfil" de contracts/ui-routes.md, só com as telas já registradas
 // cada tarefa que registra uma tela com menu acrescenta a sua linha aqui
 const expectedMenu: Record<Role, string[]> = {
-  ADMIN: ['Dashboard', 'Estoque', 'Movimentações', 'Produtos', 'Categorias', 'Fornecedores'],
-  MANAGER: ['Dashboard', 'Estoque', 'Movimentações', 'Produtos', 'Categorias', 'Fornecedores'],
-  OPERATOR: ['Estoque', 'Movimentações', 'Produtos'],
+  ADMIN: ['Dashboard', 'Estoque', 'Movimentações', 'Produtos', 'Categorias', 'Fornecedores', 'Usuários', 'Minha senha'],
+  MANAGER: ['Dashboard', 'Estoque', 'Movimentações', 'Produtos', 'Categorias', 'Fornecedores', 'Minha senha'],
+  OPERATOR: ['Estoque', 'Movimentações', 'Produtos', 'Minha senha'],
 };
 
 function menuOf(role: Role): string[] {
@@ -111,6 +111,26 @@ describe('app routes', () => {
         expect(router.url).toBe('/acesso-negado');
       },
     );
+
+    it.each([
+      ['MANAGER', '/usuarios'],
+      ['MANAGER', '/usuarios/novo'],
+      ['MANAGER', '/usuarios/7/editar'],
+      ['OPERATOR', '/usuarios'],
+    ] as const)('should keep the %s away from the admin screen typed in the address (%s)', async (role, url) => {
+      session.signIn('token', {
+        id: 1,
+        name: 'Ana',
+        email: 'ana@stockflow.example',
+        role,
+        active: true,
+        createdAt: '',
+      });
+
+      await harness.navigateByUrl(url);
+
+      expect(router.url).toBe('/acesso-negado');
+    });
 
     it('should show the not found page for an unknown address', async () => {
       session.clear();

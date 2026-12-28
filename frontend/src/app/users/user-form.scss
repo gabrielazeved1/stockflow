@@ -1,0 +1,23 @@
+@use '../core/layout/list-page';
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-width: 480px;
+}
+
+.failure {
+  max-width: 480px;
+  margin-bottom: 16px;
+
+  p {
+    margin: 0;
+  }
+}
+
+.buttons {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}

@@ -178,6 +178,12 @@ describe('Login', () => {
     expect(element.textContent).toContain('Sua sessão terminou. Entre de novo para continuar.');
   });
 
+  it('should confirm that the password changed', async () => {
+    const element = await open('/login?senha=alterada');
+
+    expect(element.querySelector('[role="status"]')?.textContent).toContain('Senha alterada. Entre com a nova senha.');
+  });
+
   it('should send a signed in user straight to the home screen', async () => {
     session.signIn('token', operator);
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl');
