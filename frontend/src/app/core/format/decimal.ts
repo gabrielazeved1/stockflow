@@ -46,6 +46,11 @@ export function toApiNumber(value: string): number {
   return Number(value);
 }
 
+// sem separador de milhar, para a pessoa editar o número sem apagar pontos
+export function toDecimalInput(value: number | null): string {
+  return value === null ? '' : String(value).replace('.', ',');
+}
+
 export function formatQuantity(value: number, unit: UnitOfMeasure): string {
   return new Intl.NumberFormat('pt-BR', {
     maximumFractionDigits: isFractional(unit) ? QUANTITY_SCALE : 0,

@@ -9,9 +9,9 @@ import { Role } from './core/format/labels';
 // tabela "menu por perfil" de contracts/ui-routes.md, só com as telas já registradas
 // cada tarefa que registra uma tela com menu acrescenta a sua linha aqui
 const expectedMenu: Record<Role, string[]> = {
-  ADMIN: ['Estoque', 'Movimentações'],
-  MANAGER: ['Estoque', 'Movimentações'],
-  OPERATOR: ['Estoque', 'Movimentações'],
+  ADMIN: ['Estoque', 'Movimentações', 'Produtos'],
+  MANAGER: ['Estoque', 'Movimentações', 'Produtos'],
+  OPERATOR: ['Estoque', 'Movimentações', 'Produtos'],
 };
 
 function menuOf(role: Role): string[] {
@@ -67,6 +67,27 @@ describe('app routes', () => {
 
       expect(router.url).toBe('/acesso-negado');
     });
+
+    it.each([
+      '/produtos/novo',
+      '/produtos/42/editar',
+    ])(
+      'should keep an operator away from the management screen typed in the address (%s)',
+      async (url) => {
+        session.signIn('token', {
+          id: 1,
+          name: 'Ana',
+          email: 'ana@stockflow.example',
+          role: 'OPERATOR',
+          active: true,
+          createdAt: '',
+        });
+
+        await harness.navigateByUrl(url);
+
+        expect(router.url).toBe('/acesso-negado');
+      },
+    );
 
     it('should show the not found page for an unknown address', async () => {
       session.clear();

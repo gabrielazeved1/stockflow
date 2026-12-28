@@ -8,6 +8,7 @@ import {
   formatQuantityWithoutUnit,
   parseDecimal,
   toApiNumber,
+  toDecimalInput,
 } from './decimal';
 
 const NBSP = '\u00a0';
@@ -82,6 +83,14 @@ describe('decimal', () => {
     expect(formatQuantity(2.5, 'KG')).toBe('2,5');
     expect(formatQuantity(0.125, 'KG')).toBe('0,125');
     expect(formatQuantity(1234, 'UN')).toBe('1.234');
+  });
+
+  it('should turn a number from the api into the text typed in a field, which parses back to it', () => {
+    expect(toDecimalInput(65.9)).toBe('65,9');
+    expect(toDecimalInput(1234.125)).toBe('1234,125');
+    expect(toDecimalInput(0)).toBe('0');
+    expect(toDecimalInput(null)).toBe('');
+    expect(parseDecimal(toDecimalInput(99999999999.9999))).toBe('99999999999.9999');
   });
 
   it('should format a quantity without unit, with up to three decimals and an optional sign', () => {

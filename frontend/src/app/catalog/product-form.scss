@@ -1,0 +1,32 @@
+@use '../core/layout/list-page';
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-width: 640px;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+
+  mat-form-field {
+    flex: 1 1 240px;
+  }
+}
+
+.failure {
+  max-width: 640px;
+  margin-bottom: 16px;
+
+  p {
+    margin: 0;
+  }
+}
+
+.buttons {
+  display: flex;
+  gap: 8px;
+}

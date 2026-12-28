@@ -6,6 +6,7 @@ import { Session } from './core/auth/session';
 import { adjustmentGuard } from './inventory/adjustment.guard';
 
 const everyone: Role[] = ['ADMIN', 'MANAGER', 'OPERATOR'];
+const managers: Role[] = ['ADMIN', 'MANAGER'];
 
 // cada tela declara em data os perfis e, se tiver, o item de menu: guarda, menu e tela inicial leem daqui
 export const routes: Routes = [
@@ -47,6 +48,34 @@ export const routes: Routes = [
       {
         path: 'movimentacoes/:id',
         loadComponent: () => import('./inventory/movement-detail').then((m) => m.MovementDetail),
+        canMatch: [roleCanMatch],
+        canActivate: [roleCanActivate],
+        data: { roles: everyone },
+      },
+      {
+        path: 'produtos',
+        loadComponent: () => import('./catalog/product-list').then((m) => m.ProductList),
+        canMatch: [roleCanMatch],
+        canActivate: [roleCanActivate],
+        data: { roles: everyone, menu: { label: 'Produtos', order: 4 } },
+      },
+      {
+        path: 'produtos/novo',
+        loadComponent: () => import('./catalog/product-form').then((m) => m.ProductForm),
+        canMatch: [roleCanMatch],
+        canActivate: [roleCanActivate],
+        data: { roles: managers },
+      },
+      {
+        path: 'produtos/:id/editar',
+        loadComponent: () => import('./catalog/product-form').then((m) => m.ProductForm),
+        canMatch: [roleCanMatch],
+        canActivate: [roleCanActivate],
+        data: { roles: managers },
+      },
+      {
+        path: 'produtos/:id',
+        loadComponent: () => import('./catalog/product-detail').then((m) => m.ProductDetail),
         canMatch: [roleCanMatch],
         canActivate: [roleCanActivate],
         data: { roles: everyone },

@@ -63,7 +63,7 @@ export class ProductPicker {
   protected readonly text = new FormControl<string | ProductPick>('', { nonNullable: true });
   protected readonly loadFailure = signal<string | null>(null);
   protected readonly search = searchAsYouType(this.text, (q) =>
-    this.api.searchProducts({ q, active: true, size: 10 }).pipe(map((page) => page.content.map(toPick))),
+    this.api.listProducts({ q, active: true, size: 10 }).pipe(map((page) => page.content.map(toPick))),
   );
   protected readonly matcher: ErrorStateMatcher = {
     isErrorState: () => this.loadFailure() !== null || (this.control().invalid && this.control().touched),
