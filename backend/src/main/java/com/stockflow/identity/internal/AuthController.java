@@ -25,14 +25,13 @@ class AuthController {
 
     static final String REFRESH_COOKIE = "refresh_token";
     private static final String REFRESH_COOKIE_PATH = "/api/v1/auth";
-    private static final String REFRESH_COOKIE_DOC = "Cookie refresh_token (HttpOnly, Secure, SameSite=Strict)";
+    private static final String REFRESH_COOKIE_DOC =
+            "Cookie refresh_token (HttpOnly, Secure, SameSite=Strict), de sessão do navegador: some quando ele fecha";
 
     private final AuthService service;
-    private final JwtProperties properties;
 
-    AuthController(AuthService service, JwtProperties properties) {
+    AuthController(AuthService service) {
         this.service = service;
-        this.properties = properties;
     }
 
     @PostMapping("/login")
@@ -70,24 +69,28 @@ class AuthController {
             @CookieValue(name = REFRESH_COOKIE, required = false) String refreshToken) {
         service.logout(refreshToken);
         return ResponseEntity.noContent()
-                .header(HttpHeaders.SET_COOKIE, refreshCookie("", Duration.ZERO).toString())
+                .header(HttpHeaders.SET_COOKIE, expiredRefreshCookie().toString())
                 .build();
     }
 
     private ResponseEntity<TokenResponse> withRefreshCookie(AuthService.Session session) {
         return ResponseEntity.ok()
-                .header(HttpHeaders.SET_COOKIE, refreshCookie(session.refreshToken(), properties.refreshTtl()).toString())
+                .header(HttpHeaders.SET_COOKIE, refreshCookie(session.refreshToken()).build().toString())
                 .body(TokenResponse.from(session));
     }
 
+    // sem max-age o cookie é de sessão: fechar o navegador encerra a sessão num computador compartilhado
+    // a validade de 7 dias continua conferida no banco
     // path restrito às rotas de auth para o navegador não enviar a credencial às demais
-    private static ResponseCookie refreshCookie(String value, Duration maxAge) {
+    private static ResponseCookie.ResponseCookieBuilder refreshCookie(String value) {
         return ResponseCookie.from(REFRESH_COOKIE, value)
                 .httpOnly(true)
                 .secure(true)
                 .sameSite("Strict")
-                .path(REFRESH_COOKIE_PATH)
-                .maxAge(maxAge)
-                .build();
+                .path(REFRESH_COOKIE_PATH);
+    }
+
+    private static ResponseCookie expiredRefreshCookie() {
+        return refreshCookie("").maxAge(Duration.ZERO).build();
     }
 }

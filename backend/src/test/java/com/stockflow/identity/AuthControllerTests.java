@@ -84,7 +84,8 @@ class AuthControllerTests {
                 .contains("Secure")
                 .contains("SameSite=Strict")
                 .contains("Path=/api/v1/auth")
-                .contains("Max-Age=604800");
+                .doesNotContain("Max-Age")
+                .doesNotContain("Expires");
     }
 
     @Test
@@ -182,6 +183,22 @@ class AuthControllerTests {
         assertThat(isRevoked(first)).isTrue();
         assertThat(isRevoked(second)).isFalse();
         assertThat(refresh(first)).hasStatus(HttpStatus.UNAUTHORIZED);
+    }
+
+    @Test
+    void shouldIssueRotatedCookieOnlyForTheBrowserSession() {
+        var user = users.operator();
+        var first = refreshTokenOf(login(user.email(), user.password()));
+
+        var cookie = refresh(first).getResponse().getHeader(HttpHeaders.SET_COOKIE);
+
+        assertThat(cookie).startsWith(COOKIE_NAME + "=")
+                .contains("HttpOnly")
+                .contains("Secure")
+                .contains("SameSite=Strict")
+                .contains("Path=/api/v1/auth")
+                .doesNotContain("Max-Age")
+                .doesNotContain("Expires");
     }
 
     @Test
