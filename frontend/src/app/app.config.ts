@@ -8,10 +8,11 @@ import {
   provideBrowserGlobalErrorListeners,
 } from '@angular/core';
 import { MAT_DATE_LOCALE, provideNativeDateAdapter } from '@angular/material/core';
-import { provideRouter } from '@angular/router';
+import { provideRouter, TitleStrategy } from '@angular/router';
 import { routes } from './app.routes';
 import { authInterceptor } from './core/auth/auth.interceptor';
 import { restoreSession } from './core/auth/session-restore';
+import { PageTitle } from './core/layout/page-title';
 
 registerLocaleData(localePt);
 
@@ -19,6 +20,7 @@ export const appConfig: ApplicationConfig = {
   providers: [
     provideBrowserGlobalErrorListeners(),
     provideRouter(routes),
+    { provide: TitleStrategy, useClass: PageTitle },
     provideHttpClient(withFetch(), withInterceptors([authInterceptor])),
     provideAppInitializer(restoreSession),
     { provide: LOCALE_ID, useValue: 'pt-BR' },

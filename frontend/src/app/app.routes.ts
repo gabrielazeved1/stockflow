@@ -13,6 +13,7 @@ const admins: Role[] = ['ADMIN'];
 export const routes: Routes = [
   {
     path: 'login',
+    title: 'Entrar',
     loadComponent: () => import('./core/layout/login').then((m) => m.Login),
   },
   {
@@ -25,6 +26,7 @@ export const routes: Routes = [
       { path: '', pathMatch: 'full', redirectTo: () => inject(Session).homeUrl() },
       {
         path: 'dashboard',
+        title: 'Dashboard',
         loadComponent: () => import('./dashboard/dashboard').then((m) => m.DashboardPage),
         canMatch: [roleCanMatch],
         canActivate: [roleCanActivate],
@@ -32,6 +34,7 @@ export const routes: Routes = [
       },
       {
         path: 'estoque',
+        title: 'Estoque',
         loadComponent: () => import('./inventory/stock-list').then((m) => m.StockList),
         canMatch: [roleCanMatch],
         canActivate: [roleCanActivate],
@@ -39,6 +42,7 @@ export const routes: Routes = [
       },
       {
         path: 'movimentacoes',
+        title: 'Movimentações',
         loadComponent: () => import('./inventory/movement-history').then((m) => m.MovementHistory),
         canMatch: [roleCanMatch],
         canActivate: [roleCanActivate],
@@ -46,6 +50,7 @@ export const routes: Routes = [
       },
       {
         path: 'movimentacoes/nova',
+        title: 'Nova movimentação',
         loadComponent: () => import('./inventory/movement-form').then((m) => m.MovementForm),
         canMatch: [roleCanMatch],
         canActivate: [roleCanActivate, adjustmentGuard],
@@ -55,6 +60,7 @@ export const routes: Routes = [
       },
       {
         path: 'movimentacoes/:id',
+        title: 'Movimentação',
         loadComponent: () => import('./inventory/movement-detail').then((m) => m.MovementDetail),
         canMatch: [roleCanMatch],
         canActivate: [roleCanActivate],
@@ -62,6 +68,7 @@ export const routes: Routes = [
       },
       {
         path: 'produtos',
+        title: 'Produtos',
         loadComponent: () => import('./catalog/product-list').then((m) => m.ProductList),
         canMatch: [roleCanMatch],
         canActivate: [roleCanActivate],
@@ -69,6 +76,7 @@ export const routes: Routes = [
       },
       {
         path: 'produtos/novo',
+        title: 'Novo produto',
         loadComponent: () => import('./catalog/product-form').then((m) => m.ProductForm),
         canMatch: [roleCanMatch],
         canActivate: [roleCanActivate],
@@ -76,6 +84,7 @@ export const routes: Routes = [
       },
       {
         path: 'produtos/:id/editar',
+        title: 'Editar produto',
         loadComponent: () => import('./catalog/product-form').then((m) => m.ProductForm),
         canMatch: [roleCanMatch],
         canActivate: [roleCanActivate],
@@ -83,6 +92,7 @@ export const routes: Routes = [
       },
       {
         path: 'produtos/:id',
+        title: 'Produto',
         loadComponent: () => import('./catalog/product-detail').then((m) => m.ProductDetail),
         canMatch: [roleCanMatch],
         canActivate: [roleCanActivate],
@@ -90,6 +100,7 @@ export const routes: Routes = [
       },
       {
         path: 'categorias',
+        title: 'Categorias',
         loadComponent: () => import('./catalog/category-tree').then((m) => m.CategoryTree),
         canMatch: [roleCanMatch],
         canActivate: [roleCanActivate],
@@ -97,6 +108,7 @@ export const routes: Routes = [
       },
       {
         path: 'fornecedores',
+        title: 'Fornecedores',
         loadComponent: () => import('./suppliers/supplier-list').then((m) => m.SupplierList),
         canMatch: [roleCanMatch],
         canActivate: [roleCanActivate],
@@ -104,6 +116,7 @@ export const routes: Routes = [
       },
       {
         path: 'fornecedores/novo',
+        title: 'Novo fornecedor',
         loadComponent: () => import('./suppliers/supplier-form').then((m) => m.SupplierForm),
         canMatch: [roleCanMatch],
         canActivate: [roleCanActivate],
@@ -111,6 +124,7 @@ export const routes: Routes = [
       },
       {
         path: 'fornecedores/:id/editar',
+        title: 'Editar fornecedor',
         loadComponent: () => import('./suppliers/supplier-form').then((m) => m.SupplierForm),
         canMatch: [roleCanMatch],
         canActivate: [roleCanActivate],
@@ -118,6 +132,7 @@ export const routes: Routes = [
       },
       {
         path: 'usuarios',
+        title: 'Usuários',
         loadComponent: () => import('./users/user-list').then((m) => m.UserList),
         canMatch: [roleCanMatch],
         canActivate: [roleCanActivate],
@@ -125,6 +140,7 @@ export const routes: Routes = [
       },
       {
         path: 'usuarios/novo',
+        title: 'Novo usuário',
         loadComponent: () => import('./users/user-form').then((m) => m.UserForm),
         canMatch: [roleCanMatch],
         canActivate: [roleCanActivate],
@@ -132,6 +148,7 @@ export const routes: Routes = [
       },
       {
         path: 'usuarios/:id/editar',
+        title: 'Editar usuário',
         loadComponent: () => import('./users/user-form').then((m) => m.UserForm),
         canMatch: [roleCanMatch],
         canActivate: [roleCanActivate],
@@ -139,6 +156,7 @@ export const routes: Routes = [
       },
       {
         path: 'auditoria',
+        title: 'Auditoria',
         loadComponent: () => import('./audit/audit-log').then((m) => m.AuditLogPage),
         canMatch: [roleCanMatch],
         canActivate: [roleCanActivate],
@@ -146,6 +164,7 @@ export const routes: Routes = [
       },
       {
         path: 'minha-senha',
+        title: 'Minha senha',
         loadComponent: () => import('./users/change-password').then((m) => m.ChangePassword),
         canMatch: [roleCanMatch],
         canActivate: [roleCanActivate],
@@ -153,12 +172,14 @@ export const routes: Routes = [
       },
       {
         path: 'acesso-negado',
+        title: 'Acesso negado',
         loadComponent: () => import('./core/layout/forbidden').then((m) => m.Forbidden),
       },
     ],
   },
   {
     path: '**',
+    title: 'Página não encontrada',
     loadComponent: () => import('./core/layout/not-found').then((m) => m.NotFound),
   },
 ];

@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { provideRouter, Router } from '@angular/router';
+import { provideRouter, Router, Routes } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { routes } from './app.routes';
 import { canOpen, screensOf } from './core/auth/route-access';
@@ -22,6 +22,24 @@ function menuOf(role: Role): string[] {
 }
 
 describe('app routes', () => {
+  it('should give every screen a title for the browser tab', () => {
+    const untitled: string[] = [];
+    const visit = (list: Routes, parent: string): void => {
+      for (const route of list) {
+        const url = [parent, route.path].filter(Boolean).join('/');
+        // o shell só emoldura as telas filhas, que dão o título
+        if (route.loadComponent && !route.children && !route.title) {
+          untitled.push(url || '/');
+        }
+        visit(route.children ?? [], url);
+      }
+    };
+
+    visit(routes, '');
+
+    expect(untitled).toEqual([]);
+  });
+
   it.each(['ADMIN', 'MANAGER', 'OPERATOR'] as const)('should give %s the menu of the contract', (role) => {
     expect(menuOf(role)).toEqual(expectedMenu[role]);
   });
