@@ -1,5 +1,7 @@
 package com.stockflow.identity.internal;
 
+import com.stockflow.shared.ApiProblems;
+import com.stockflow.shared.ProblemType;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.enums.ParameterIn;
@@ -34,7 +36,9 @@ class AuthController {
     }
 
     @PostMapping("/login")
-    @Operation(summary = "Entrar com e-mail e senha")
+    @Operation(summary = "Entrar com e-mail e senha",
+            description = "Valida as credenciais e devolve o token de acesso no corpo e a credencial de renovação em cookie.")
+    @ApiProblems(value = {ProblemType.VALIDATION_ERROR, ProblemType.UNAUTHORIZED}, roles = {})
     @SecurityRequirements
     @ApiResponse(responseCode = "200", description = "Acesso emitido e credencial de renovação no cookie",
             useReturnTypeSchema = true, headers = @Header(name = "Set-Cookie", description = REFRESH_COOKIE_DOC))
@@ -44,7 +48,9 @@ class AuthController {
     }
 
     @PostMapping("/refresh")
-    @Operation(summary = "Renovar a sessão")
+    @Operation(summary = "Renovar a sessão",
+            description = "Troca a credencial de renovação do cookie por um novo token de acesso e uma nova credencial.")
+    @ApiProblems(value = ProblemType.UNAUTHORIZED, roles = {})
     @SecurityRequirements
     @ApiResponse(responseCode = "200", description = "Novo acesso e nova credencial de renovação no cookie",
             useReturnTypeSchema = true, headers = @Header(name = "Set-Cookie", description = REFRESH_COOKIE_DOC))
@@ -55,7 +61,8 @@ class AuthController {
     }
 
     @PostMapping("/logout")
-    @Operation(summary = "Encerrar a sessão atual")
+    @Operation(summary = "Encerrar a sessão atual",
+            description = "Revoga a credencial de renovação do cookie e remove o cookie. Pode ser repetida sem erro.")
     @ApiResponse(responseCode = "204", description = "Sessão encerrada e cookie removido",
             headers = @Header(name = "Set-Cookie", description = "Cookie da credencial de renovação com Max-Age=0"))
     ResponseEntity<Void> logout(

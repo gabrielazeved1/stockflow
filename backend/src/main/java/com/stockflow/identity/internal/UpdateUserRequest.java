@@ -1,14 +1,19 @@
 package com.stockflow.identity.internal;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
 record UpdateUserRequest(
+        @Schema(description = "Nome completo", example = "Ana Souza")
         @NotBlank @Size(max = 120) String name,
+        @Schema(description = "E-mail de acesso, único no sistema", example = "ana.souza@stockflow.example")
         @NotBlank @Email @Size(max = 254) String email,
+        @Schema(description = "Perfil de acesso", example = "MANAGER")
         @NotNull Role role,
+        @Schema(description = "Versão lida do usuário, para detectar edição concorrente", example = "0")
         @NotNull Long version) {
 
     // espaços nas pontas são ignorados, então precisam sair antes da validação

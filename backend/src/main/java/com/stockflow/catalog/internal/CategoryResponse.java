@@ -1,9 +1,15 @@
 package com.stockflow.catalog.internal;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
 
-record CategoryResponse(Long id, String name, Long parentId, boolean active, long version,
-        List<CategoryResponse> children) {
+record CategoryResponse(
+        @Schema(description = "Identificador da categoria", example = "3") Long id,
+        @Schema(description = "Nome da categoria", example = "Mercearia") String name,
+        @Schema(description = "Categoria pai, ausente numa categoria raiz", example = "1") Long parentId,
+        @Schema(description = "Se a categoria aceita novos produtos", example = "true") boolean active,
+        @Schema(description = "Versão do registro, enviada nas edições", example = "0") long version,
+        @Schema(description = "Subcategorias, preenchidas só na árvore das categorias raiz") List<CategoryResponse> children) {
 
     static CategoryResponse from(Category category) {
         return from(category, List.of());

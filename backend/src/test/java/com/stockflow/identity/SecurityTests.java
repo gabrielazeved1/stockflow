@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.stockflow.TestcontainersConfiguration;
 import com.stockflow.support.TestTokens;
 import com.stockflow.support.TestUsers;
+import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -168,7 +170,7 @@ class SecurityTests {
         assertThat(status).isNotIn(401, 403);
     }
 
-    // lista de rotas e métodos do contrato da fase 4, conferida contra o openapi gerado (SC-007)
+    // lista de rotas e métodos dos contratos das fases 4 e 5, conferida contra o openapi gerado (SC-007)
     @ParameterizedTest
     @ValueSource(strings = {
             "get /api/v1/categories", "post /api/v1/categories", "put /api/v1/categories/{id}",
@@ -178,7 +180,7 @@ class SecurityTests {
             "get /api/v1/suppliers", "post /api/v1/suppliers", "get /api/v1/suppliers/{id}",
             "put /api/v1/suppliers/{id}", "patch /api/v1/suppliers/{id}/status",
             "post /api/v1/stock-movements/inbound", "post /api/v1/stock-movements/outbound",
-            "get /api/v1/audit-logs"
+            "get /api/v1/audit-logs", "get /api/v1/dashboard"
     })
     void shouldDocumentEveryEndpointOfTheCatalogContract(String operation) {
         var parts = operation.split(" ");
@@ -187,6 +189,41 @@ class SecurityTests {
         assertThat(docs).bodyJson().hasPath("$.paths['" + parts[1] + "']." + parts[0]);
         assertThat(docs).bodyJson().hasPath("$.paths['" + parts[1] + "']." + parts[0]
                 + ".responses.default.content['application/problem+json']");
+    }
+
+    @Test
+    void shouldDocumentTheDashboardParametersAndSchemas() {
+        var docs = mvc.get().uri("/v3/api-docs").exchange();
+
+        assertThat(docs).bodyJson().extractingPath("$.paths['/api/v1/dashboard'].get.parameters[*].name")
+                .asArray().containsExactlyInAnyOrder("from", "to");
+        for (var schema : List.of("DashboardResponse", "Period", "StockValue", "LowStock", "LowStockItem", "LatestMovement",
+                "TopProduct", "SummaryRow")) {
+            assertThat(docs).bodyJson().hasPath("$.components.schemas." + schema + ".properties");
+        }
+        assertThat(docs).bodyJson().extractingPath("$.components.schemas.DashboardResponse.properties")
+                .asMap().containsOnlyKeys("period", "activeProducts", "stockValue", "lowStock", "latestMovements",
+                        "topProducts", "movementSummary");
+    }
+
+    @Test
+    void shouldMarkEveryDashboardFieldAsRequiredExceptTheInventoryCountSums() {
+        var docs = mvc.get().uri("/v3/api-docs").exchange();
+        var required = Map.of(
+                "DashboardResponse", List.of("period", "activeProducts", "stockValue", "lowStock", "latestMovements",
+                        "topProducts", "movementSummary"),
+                "Period", List.of("from", "to"),
+                "StockValue", List.of("amount", "label", "productsWithoutCost"),
+                "LowStock", List.of("total", "items"),
+                "LowStockItem", List.of("productId", "sku", "name", "balance", "minQuantity", "shortfall"),
+                "LatestMovement", List.of("id", "productId", "sku", "type", "reason", "quantityDelta", "balanceBefore",
+                        "balanceAfter", "createdBy", "occurredAt"),
+                "TopProduct", List.of("productId", "sku", "name", "active", "movements"),
+                "SummaryRow", List.of("type", "reason", "movements", "quantity"));
+
+        required.forEach((schema, fields) -> assertThat(docs).bodyJson()
+                .extractingPath("$.components.schemas." + schema + ".required").asArray()
+                .as(schema).containsExactlyInAnyOrderElementsOf(fields));
     }
 
     @Test
