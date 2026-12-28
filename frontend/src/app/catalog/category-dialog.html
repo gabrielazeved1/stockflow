@@ -1,0 +1,53 @@
+<h2 mat-dialog-title>{{ title }}</h2>
+
+<form [formGroup]="form" (ngSubmit)="submit()" novalidate>
+  <mat-dialog-content class="content">
+    @if (conflict()) {
+      <div class="failure" role="alert">
+        <span>Esta categoria foi alterada por outra pessoa. Recarregue para ver os dados atuais.</span>
+        <button mat-button type="button" (click)="reload()">Recarregar dados atuais</button>
+      </div>
+    }
+    @if (failure().length > 0) {
+      <div class="failure" role="alert">
+        @for (message of failure(); track message) {
+          <p>{{ message }}</p>
+        }
+      </div>
+    }
+
+    <mat-form-field appearance="outline">
+      <mat-label>Nome</mat-label>
+      <input matInput name="name" formControlName="name" cdkFocusInitial />
+      @if (form.controls.name.hasError('required') || form.controls.name.hasError('pattern')) {
+        <mat-error>Informe o nome</mat-error>
+      } @else if (form.controls.name.hasError('maxlength')) {
+        <mat-error>No máximo 120 caracteres</mat-error>
+      } @else if (form.controls.name.hasError('server')) {
+        <mat-error>{{ form.controls.name.getError('server') }}</mat-error>
+      }
+    </mat-form-field>
+
+    @if (hasChildren) {
+      <p class="hint">Uma categoria com subcategorias não pode ficar abaixo de outra.</p>
+    } @else {
+      <mat-form-field appearance="outline">
+        <mat-label>Categoria pai</mat-label>
+        <mat-select name="parent" formControlName="parent">
+          <mat-option [value]="null">Nenhuma (categoria raiz)</mat-option>
+          @for (root of parents; track root.id) {
+            <mat-option [value]="root.id">{{ root.name }}</mat-option>
+          }
+        </mat-select>
+        @if (form.controls.parent.hasError('server')) {
+          <mat-error>{{ form.controls.parent.getError('server') }}</mat-error>
+        }
+      </mat-form-field>
+    }
+  </mat-dialog-content>
+
+  <mat-dialog-actions align="end">
+    <button mat-button type="button" mat-dialog-close>Cancelar</button>
+    <button mat-flat-button type="submit" [disabled]="sending()">Salvar</button>
+  </mat-dialog-actions>
+</form>

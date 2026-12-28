@@ -1,0 +1,56 @@
+<header class="page-header">
+  <h1>Categorias</h1>
+  <button mat-flat-button type="button" (click)="create()">Nova categoria</button>
+</header>
+
+@if (statusFailure(); as message) {
+  <div class="failure" role="alert">
+    <span>{{ message }}</span>
+    <button mat-button type="button" (click)="statusFailure.set(null)">Fechar</button>
+  </div>
+}
+
+@if (tree.isLoading()) {
+  <mat-progress-bar mode="indeterminate" aria-label="Carregando categorias" />
+}
+
+@if (failure(); as message) {
+  <div class="failure" role="alert">
+    <span>{{ message }}</span>
+    <button mat-button type="button" (click)="tree.reload()">Tentar de novo</button>
+  </div>
+} @else if (tree.hasValue()) {
+  @if (roots().length === 0) {
+    <p class="empty">Nenhuma categoria cadastrada.</p>
+  } @else {
+    <mat-tree [dataSource]="roots()" [childrenAccessor]="childrenOf" class="tree" aria-label="Árvore de categorias">
+      <mat-nested-tree-node *matTreeNodeDef="let category">
+        <div class="node" [class.child]="!isRoot(category)">
+          <span class="name">{{ category.name }}</span>
+          @if (category.active) {
+            <span class="badge">Ativa</span>
+          } @else {
+            <span class="badge inactive">Inativa</span>
+          }
+          <span class="actions">
+            @if (isRoot(category) && category.active) {
+              <button mat-button type="button" (click)="create(category.id)">Nova subcategoria</button>
+            }
+            <button mat-button type="button" (click)="edit(category)">Editar</button>
+            <button
+              mat-button
+              type="button"
+              [disabled]="changing() === category.id"
+              (click)="toggleStatus(category)"
+            >
+              {{ category.active ? 'Desativar' : 'Ativar' }}
+            </button>
+          </span>
+        </div>
+        <div role="group">
+          <ng-container matTreeNodeOutlet />
+        </div>
+      </mat-nested-tree-node>
+    </mat-tree>
+  }
+}

@@ -1,0 +1,29 @@
+@use '../core/layout/list-page';
+
+.failure {
+  margin-bottom: 16px;
+}
+
+.tree {
+  max-width: 800px;
+}
+
+.node {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  border-bottom: 1px solid var(--mat-sys-outline-variant);
+
+  &.child {
+    padding-left: 32px;
+  }
+
+  .name {
+    font: var(--mat-sys-body-large);
+  }
+
+  .actions {
+    margin-left: auto;
+  }
+}

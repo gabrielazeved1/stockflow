@@ -81,6 +81,13 @@ export const routes: Routes = [
         data: { roles: everyone },
       },
       {
+        path: 'categorias',
+        loadComponent: () => import('./catalog/category-tree').then((m) => m.CategoryTree),
+        canMatch: [roleCanMatch],
+        canActivate: [roleCanActivate],
+        data: { roles: managers, menu: { label: 'Categorias', order: 5 } },
+      },
+      {
         path: 'acesso-negado',
         loadComponent: () => import('./core/layout/forbidden').then((m) => m.Forbidden),
       },
