@@ -1,0 +1,138 @@
+<header class="page-header">
+  <h1>{{ editing() ? 'Editar fornecedor' : 'Novo fornecedor' }}</h1>
+  <a mat-button routerLink="/fornecedores">Voltar aos fornecedores</a>
+</header>
+
+@if (loading()) {
+  <mat-progress-bar mode="indeterminate" aria-label="Carregando fornecedor" />
+}
+
+@if (notFound()) {
+  <p class="empty" role="alert">Fornecedor não encontrado.</p>
+} @else {
+  @if (conflict()) {
+    <div class="failure" role="alert">
+      <span>Este fornecedor foi alterado por outra pessoa. Recarregue para ver os dados atuais antes de salvar.</span>
+      <button mat-button type="button" (click)="reload()">Recarregar dados atuais</button>
+    </div>
+  }
+  @if (failure().length > 0) {
+    <div class="failure" role="alert">
+      @for (message of failure(); track message) {
+        <p>{{ message }}</p>
+      }
+    </div>
+  }
+
+  <form [formGroup]="form" (ngSubmit)="submit()" novalidate class="form">
+    <mat-form-field appearance="outline">
+      <mat-label>Razão social</mat-label>
+      <input matInput name="legalName" formControlName="legalName" />
+      @if (messageOf('legalName'); as message) {
+        <mat-error>{{ message }}</mat-error>
+      }
+    </mat-form-field>
+
+    <div class="row">
+      <mat-form-field appearance="outline">
+        <mat-label>CNPJ (opcional)</mat-label>
+        <input matInput name="cnpj" formControlName="cnpj" inputmode="numeric" />
+        @if (messageOf('cnpj'); as message) {
+          <mat-error>{{ message }}</mat-error>
+        }
+      </mat-form-field>
+      <mat-form-field appearance="outline">
+        <mat-label>Contato (opcional)</mat-label>
+        <input matInput name="contactName" formControlName="contactName" />
+        @if (messageOf('contactName'); as message) {
+          <mat-error>{{ message }}</mat-error>
+        }
+      </mat-form-field>
+    </div>
+
+    <div class="row">
+      <mat-form-field appearance="outline">
+        <mat-label>E-mail (opcional)</mat-label>
+        <input matInput name="email" type="email" formControlName="email" />
+        @if (messageOf('email'); as message) {
+          <mat-error>{{ message }}</mat-error>
+        }
+      </mat-form-field>
+      <mat-form-field appearance="outline">
+        <mat-label>Telefone (opcional)</mat-label>
+        <input matInput name="phone" type="tel" formControlName="phone" />
+        @if (messageOf('phone'); as message) {
+          <mat-error>{{ message }}</mat-error>
+        }
+      </mat-form-field>
+    </div>
+
+    <fieldset formGroupName="address" class="address">
+      <legend>Endereço (opcional)</legend>
+      <div class="row">
+        <mat-form-field appearance="outline" class="wide">
+          <mat-label>Logradouro</mat-label>
+          <input matInput name="street" formControlName="street" />
+          @if (messageOf('address.street'); as message) {
+            <mat-error>{{ message }}</mat-error>
+          }
+        </mat-form-field>
+        <mat-form-field appearance="outline" class="narrow">
+          <mat-label>Número</mat-label>
+          <input matInput name="number" formControlName="number" />
+          @if (messageOf('address.number'); as message) {
+            <mat-error>{{ message }}</mat-error>
+          }
+        </mat-form-field>
+      </div>
+      <div class="row">
+        <mat-form-field appearance="outline">
+          <mat-label>Complemento</mat-label>
+          <input matInput name="complement" formControlName="complement" />
+          @if (messageOf('address.complement'); as message) {
+            <mat-error>{{ message }}</mat-error>
+          }
+        </mat-form-field>
+        <mat-form-field appearance="outline">
+          <mat-label>Bairro</mat-label>
+          <input matInput name="district" formControlName="district" />
+          @if (messageOf('address.district'); as message) {
+            <mat-error>{{ message }}</mat-error>
+          }
+        </mat-form-field>
+      </div>
+      <div class="row">
+        <mat-form-field appearance="outline" class="wide">
+          <mat-label>Cidade</mat-label>
+          <input matInput name="city" formControlName="city" />
+          @if (messageOf('address.city'); as message) {
+            <mat-error>{{ message }}</mat-error>
+          }
+        </mat-form-field>
+        <mat-form-field appearance="outline" class="narrow">
+          <mat-label>UF</mat-label>
+          <mat-select name="state" formControlName="state">
+            <mat-option [value]="null">Não informada</mat-option>
+            @for (state of states; track state) {
+              <mat-option [value]="state">{{ state }}</mat-option>
+            }
+          </mat-select>
+          @if (messageOf('address.state'); as message) {
+            <mat-error>{{ message }}</mat-error>
+          }
+        </mat-form-field>
+        <mat-form-field appearance="outline" class="narrow">
+          <mat-label>CEP</mat-label>
+          <input matInput name="zipCode" formControlName="zipCode" inputmode="numeric" />
+          @if (messageOf('address.zipCode'); as message) {
+            <mat-error>{{ message }}</mat-error>
+          }
+        </mat-form-field>
+      </div>
+    </fieldset>
+
+    <div class="buttons">
+      <button mat-flat-button type="submit" [disabled]="sending()">Salvar</button>
+    </div>
+  </form>
+}

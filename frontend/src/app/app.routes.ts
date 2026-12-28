@@ -88,6 +88,27 @@ export const routes: Routes = [
         data: { roles: managers, menu: { label: 'Categorias', order: 5 } },
       },
       {
+        path: 'fornecedores',
+        loadComponent: () => import('./suppliers/supplier-list').then((m) => m.SupplierList),
+        canMatch: [roleCanMatch],
+        canActivate: [roleCanActivate],
+        data: { roles: managers, menu: { label: 'Fornecedores', order: 6 } },
+      },
+      {
+        path: 'fornecedores/novo',
+        loadComponent: () => import('./suppliers/supplier-form').then((m) => m.SupplierForm),
+        canMatch: [roleCanMatch],
+        canActivate: [roleCanActivate],
+        data: { roles: managers },
+      },
+      {
+        path: 'fornecedores/:id/editar',
+        loadComponent: () => import('./suppliers/supplier-form').then((m) => m.SupplierForm),
+        canMatch: [roleCanMatch],
+        canActivate: [roleCanActivate],
+        data: { roles: managers },
+      },
+      {
         path: 'acesso-negado',
         loadComponent: () => import('./core/layout/forbidden').then((m) => m.Forbidden),
       },

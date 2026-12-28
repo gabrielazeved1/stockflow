@@ -9,8 +9,8 @@ import { Role } from './core/format/labels';
 // tabela "menu por perfil" de contracts/ui-routes.md, só com as telas já registradas
 // cada tarefa que registra uma tela com menu acrescenta a sua linha aqui
 const expectedMenu: Record<Role, string[]> = {
-  ADMIN: ['Estoque', 'Movimentações', 'Produtos', 'Categorias'],
-  MANAGER: ['Estoque', 'Movimentações', 'Produtos', 'Categorias'],
+  ADMIN: ['Estoque', 'Movimentações', 'Produtos', 'Categorias', 'Fornecedores'],
+  MANAGER: ['Estoque', 'Movimentações', 'Produtos', 'Categorias', 'Fornecedores'],
   OPERATOR: ['Estoque', 'Movimentações', 'Produtos'],
 };
 
@@ -72,6 +72,9 @@ describe('app routes', () => {
       '/produtos/novo',
       '/produtos/42/editar',
       '/categorias',
+      '/fornecedores',
+      '/fornecedores/novo',
+      '/fornecedores/15/editar',
     ])(
       'should keep an operator away from the management screen typed in the address (%s)',
       async (url) => {

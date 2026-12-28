@@ -30,16 +30,45 @@ export interface Supplier {
 
 export interface SupplierSearch {
   q?: string;
-  active?: boolean;
+  active?: boolean | null;
   page?: number;
   size?: number;
+}
+
+export interface SupplierBody {
+  legalName: string;
+  contactName: string | null;
+  cnpj: string | null;
+  email: string | null;
+  phone: string | null;
+  address: Address | null;
+}
+
+export interface SupplierUpdate extends SupplierBody {
+  version: number;
 }
 
 @Injectable({ providedIn: 'root' })
 export class SuppliersApi {
   private readonly http = inject(HttpClient);
 
-  searchSuppliers(search: SupplierSearch): Observable<Page<Supplier>> {
+  listSuppliers(search: SupplierSearch): Observable<Page<Supplier>> {
     return this.http.get<Page<Supplier>>(SUPPLIERS_URL, { params: toParams({ ...search }) });
+  }
+
+  getSupplier(id: number): Observable<Supplier> {
+    return this.http.get<Supplier>(`${SUPPLIERS_URL}/${id}`);
+  }
+
+  createSupplier(body: SupplierBody): Observable<Supplier> {
+    return this.http.post<Supplier>(SUPPLIERS_URL, body);
+  }
+
+  updateSupplier(id: number, body: SupplierUpdate): Observable<Supplier> {
+    return this.http.put<Supplier>(`${SUPPLIERS_URL}/${id}`, body);
+  }
+
+  changeSupplierStatus(id: number, active: boolean): Observable<Supplier> {
+    return this.http.patch<Supplier>(`${SUPPLIERS_URL}/${id}/status`, { active });
   }
 }

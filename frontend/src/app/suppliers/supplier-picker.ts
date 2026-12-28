@@ -54,7 +54,7 @@ export class SupplierPicker {
   protected readonly text = new FormControl<string | SupplierPick>('', { nonNullable: true });
   protected readonly search = searchAsYouType(this.text, (q) =>
     this.api
-      .searchSuppliers({ q, active: true, size: 10 })
+      .listSuppliers({ q, active: true, size: 10 })
       .pipe(map((page) => page.content.map(({ id, legalName }) => ({ id, legalName })))),
   );
   protected readonly matcher: ErrorStateMatcher = {

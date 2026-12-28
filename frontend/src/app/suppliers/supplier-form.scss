@@ -1,0 +1,52 @@
+@use '../core/layout/list-page';
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-width: 720px;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+
+  mat-form-field {
+    flex: 1 1 240px;
+  }
+
+  .wide {
+    flex: 3 1 280px;
+  }
+
+  .narrow {
+    flex: 1 1 120px;
+  }
+}
+
+.address {
+  margin: 8px 0 16px;
+  padding: 8px 16px 0;
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: 8px;
+
+  legend {
+    padding: 0 4px;
+    color: var(--mat-sys-on-surface-variant);
+  }
+}
+
+.failure {
+  max-width: 720px;
+  margin-bottom: 16px;
+
+  p {
+    margin: 0;
+  }
+}
+
+.buttons {
+  display: flex;
+  gap: 8px;
+}
