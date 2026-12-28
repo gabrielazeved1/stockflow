@@ -4,7 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { authInterceptor } from './auth.interceptor';
 import { CurrentUser, ME_URL, REFRESH_URL } from './auth-api';
-import { announceLogout } from './cross-tab';
+import { announceLogout, onLogoutElsewhere } from './cross-tab';
 import { Session } from './session';
 import { restoreSession } from './session-restore';
 
@@ -92,5 +92,27 @@ describe('restoreSession', () => {
     await vi.waitFor(() => expect(session.status()).toBe('anonymous'));
 
     expect(navigate).toHaveBeenCalledWith(['/login']);
+  });
+
+  // o aviso também chega aos outros ouvintes desta aba, e navegar de novo apagaria o aviso da troca de senha no login
+  it('should ignore the announcement when this tab already ended its session', async () => {
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    backend.expectOne(REFRESH_URL).flush({ accessToken: 'token-1', tokenType: 'Bearer', expiresIn: 900 });
+    await settle();
+    backend.expectOne(ME_URL).flush(manager);
+    await restoring;
+    const delivered = new Promise<void>((resolve) => {
+      const stop = onLogoutElsewhere(() => {
+        stop();
+        resolve();
+      });
+    });
+
+    announceLogout();
+    session.clear();
+    await delivered;
+    await settle();
+
+    expect(navigate).not.toHaveBeenCalled();
   });
 });

@@ -12,6 +12,10 @@ export async function restoreSession(): Promise<void> {
   const router = inject(Router);
 
   const stopListening = onLogoutElsewhere(() => {
+    // o aviso chega também aos outros ouvintes desta aba: quem já saiu cuidou da própria navegação
+    if (session.status() === 'anonymous') {
+      return;
+    }
     session.clear();
     void router.navigate(['/login']);
   });
