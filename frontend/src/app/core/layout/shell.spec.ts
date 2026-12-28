@@ -3,6 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { Component } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter, Router, Routes } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
 import { Role } from '../format/labels';
 import { authInterceptor } from '../auth/auth.interceptor';
 import { CurrentUser, LOGOUT_URL } from '../auth/auth-api';
@@ -115,5 +116,75 @@ describe('Shell', () => {
     await expect(otherTab).resolves.toBeUndefined();
     expect(session.status()).toBe('anonymous');
     expect(navigate).toHaveBeenCalledWith(['/login']);
+  });
+});
+
+@Component({ template: '<h1>Estoque</h1><input name="q" />' })
+class StockScreen {}
+
+@Component({ template: '<h1>Movimentações</h1>' })
+class MovementsScreen {}
+
+describe('Shell keyboard navigation', () => {
+  let harness: RouterTestingHarness;
+  let router: Router;
+
+  function settle(): Promise<void> {
+    return new Promise((resolve) => setTimeout(resolve));
+  }
+
+  function heading(): HTMLElement | null {
+    return harness.routeNativeElement?.ownerDocument.querySelector('main h1') ?? null;
+  }
+
+  beforeEach(async () => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([
+          {
+            path: '',
+            component: Shell,
+            children: [
+              { path: 'estoque', component: StockScreen, data: { roles: everyone, menu: { label: 'Estoque', order: 1 } } },
+              { path: 'movimentacoes', component: MovementsScreen, data: { roles: everyone } },
+            ],
+          },
+        ]),
+        provideHttpClient(withInterceptors([authInterceptor])),
+        provideHttpClientTesting(),
+      ],
+    });
+    TestBed.inject(Session).signIn('token', userWith('OPERATOR'));
+    harness = await RouterTestingHarness.create();
+    router = TestBed.inject(Router);
+    await harness.navigateByUrl('/estoque');
+  });
+
+  it('should offer a first link that skips the menu and focuses the content', () => {
+    const page = harness.fixture.nativeElement as HTMLElement;
+    const skip = page.querySelector<HTMLAnchorElement>('a.skip-link');
+
+    expect(skip?.textContent?.trim()).toBe('Pular para o conteúdo');
+    expect(page.querySelector('a')).toBe(skip);
+    skip?.click();
+    expect(document.activeElement).toBe(page.querySelector('main'));
+  });
+
+  it('should move the focus to the heading of the new screen', async () => {
+    await harness.navigateByUrl('/movimentacoes');
+    await settle();
+
+    expect(document.activeElement).toBe(heading());
+    expect(heading()?.textContent).toBe('Movimentações');
+  });
+
+  it('should keep the focus where it is when only the filters of the screen change', async () => {
+    const search = (harness.fixture.nativeElement as HTMLElement).querySelector<HTMLInputElement>('input[name="q"]');
+    search?.focus();
+
+    await router.navigateByUrl('/estoque?q=cafe');
+    await settle();
+
+    expect(document.activeElement).toBe(search);
   });
 });

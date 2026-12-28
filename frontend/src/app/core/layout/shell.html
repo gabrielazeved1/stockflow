@@ -1,3 +1,5 @@
+<a class="skip-link" href="#conteudo" (click)="skipToContent($event)">Pular para o conteúdo</a>
+
 <mat-toolbar class="toolbar">
   <button mat-icon-button type="button" aria-label="Mostrar ou esconder o menu" (click)="sidenav.toggle()">
     <mat-icon>menu</mat-icon>
@@ -24,7 +26,7 @@
     </nav>
   </mat-sidenav>
   <mat-sidenav-content>
-    <main class="content">
+    <main class="content" id="conteudo" tabindex="-1" #content>
       <router-outlet />
     </main>
   </mat-sidenav-content>
