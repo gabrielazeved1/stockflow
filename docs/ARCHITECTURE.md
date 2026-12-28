@@ -163,6 +163,20 @@ Os três `PUT` (categoria, produto e fornecedor) exigem `version`. A versão é 
 
 Toda criação, edição, ativação e desativação de produto, categoria, fornecedor e usuário gera um registro em `audit_logs`, na mesma transação da alteração. Se a gravação do registro falhar, a alteração é desfeita (FR-029). O registro guarda só os campos que mudaram, em `{"campo": {"from": ..., "to": ...}}`, e nunca senha, hash ou credencial: a troca de senha grava só `{"password": "changed"}`. A tabela é imutável por trigger (`UPDATE`, `DELETE` e `TRUNCATE`) e a consulta é restrita ao ADMIN, sem endpoint de escrita. Movimentações de estoque não entram no log, porque já são o próprio histórico.
 
+## Painel e desempenho
+
+### Instantâneo único
+
+`GET /api/v1/dashboard` (ADMIN e MANAGER) executa uma consulta por indicador, todas dentro de **uma transação somente leitura em `REPEATABLE_READ`**. Assim o saldo, o estoque baixo, as últimas movimentações e o resumo do período enxergam o mesmo instante do banco, mesmo com escritas simultâneas (CT-15). Com `READ_COMMITTED` o teste reprovou em 208 de 1601 leituras, com leituras incoerentes entre saldo e movimentação, o que justifica o nível mais forte. O período é semiaberto (`from` inclusivo, `to` exclusivo), com padrão de 30 dias e máximo de 366. O resumo sempre devolve as 8 linhas de motivo, na ordem do enum, para o formato não mudar com o período.
+
+### Documentação da API
+
+Cada operação declara, com `@ApiProblems`, os problemas de erro que pode devolver e os perfis que a acessam. A configuração do OpenAPI completa o `401`, o `403` e o `500`, agrupa as respostas por status em `application/problem+json`, acrescenta os perfis à descrição e publica o catálogo de erros na descrição da API. Um teste percorre as operações da matriz de permissões e reprova qualquer uma sem resumo, perfis, descrição de parâmetros ou respostas de erro coerentes.
+
+### Como a carga foi medida
+
+O k6 roda 4 cenários em paralelo, somando 20 usuários virtuais: consultas (9), escritas (4), painel (3) e saídas concorrentes (4, sobre 5 produtos com 200 unidades). Toda chave de idempotência leva o identificador da rodada, para rodadas seguidas no mesmo banco não virarem reenvio. Ao final, o `perf/run.sh` confere 8 invariantes por SQL e compara as saídas `201` com as movimentações gravadas. A massa de referência é gerada em SQL puro, respeita todas as restrições do esquema e só roda em banco local. O resultado e o ambiente estão no README.
+
 ## Persistência
 
 | Tema | Decisão |
@@ -173,7 +187,7 @@ Toda criação, edição, ativação e desativação de produto, categoria, forn
 | Exclusão | Nenhuma exclusão física. Registros são desativados. |
 | Cadastros | Lock otimista (`@Version`) mais comparação explícita da versão contra edições simultâneas |
 | Busca | `unaccent` + `pg_trgm` para busca por nome sem acento, em produtos e fornecedores |
-| Migrações | `V6` auditoria, `V7` categorias, `V8` detalhes do produto, `V9` fornecedores, `V10` fornecedor na movimentação. A regra de fornecedor obrigatório nasce `NOT VALID`, porque as movimentações antigas são imutáveis e não têm fornecedor |
+| Migrações | `V6` auditoria, `V7` categorias, `V8` detalhes do produto, `V9` fornecedores, `V10` fornecedor na movimentação, `V11` índice de cobertura do período para o painel. A regra de fornecedor obrigatório nasce `NOT VALID`, porque as movimentações antigas são imutáveis e não têm fornecedor |
 
 ## Erros
 
@@ -182,6 +196,6 @@ Todas as respostas de erro seguem a **RFC 9457 (Problem Details)**, com um `type
 ## Testes
 
 - Integração com **PostgreSQL real via Testcontainers**, nunca banco em memória, porque a semântica de locks importa.
-- Cenários de concorrência que disparam requisições simultâneas e verificam saldo final, histórico, sessões, o número de administradores ativos, a árvore de categorias, o CNPJ único e a edição com a mesma versão (CT-01 a CT-14).
+- Cenários de concorrência que disparam requisições simultâneas e verificam saldo final, histórico, sessões, o número de administradores ativos, a árvore de categorias, o CNPJ único e a edição com a mesma versão e a leitura coerente do painel durante escritas (CT-01 a CT-15).
 - Prova inversa dos locks: cada trava foi removida temporariamente para confirmar que o teste de concorrência correspondente falha.
 - Teste de arquitetura do Spring Modulith no CI.
