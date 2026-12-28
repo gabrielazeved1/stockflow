@@ -54,7 +54,7 @@ export class StockList {
   protected readonly pageIndex = this.query.pageIndex;
 
   protected readonly balances = rxResource({
-    params: () => ({ q: this.q(), belowMinimum: this.lowOnly(), page: this.pageIndex(), size: PAGE_SIZE }),
+    params: () => ({ q: this.q(), belowMinimum: this.lowOnly() || null, page: this.pageIndex(), size: PAGE_SIZE }),
     stream: ({ params }) => this.api.listBalances(params),
   });
   protected readonly failure = computed(() => {

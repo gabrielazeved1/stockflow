@@ -50,7 +50,7 @@ export interface Movement {
 
 export interface BalanceQuery {
   q?: string;
-  belowMinimum?: boolean;
+  belowMinimum?: boolean | null;
   page: number;
   size: number;
 }
