@@ -11,6 +11,8 @@ html {
       density: 0,
     )
   );
+  // o foco padrão do m3 é só um tom de fundo, fraco para quem navega pelo teclado
+  @include mat.strong-focus-indicators();
 }
 
 body {

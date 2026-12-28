@@ -128,6 +128,7 @@ describe('MovementHistory', () => {
     const cells = await (await loader.getHarness(MatTableHarness)).getCellTextByColumnName();
 
     expect(cells['occurredAt'].text).toEqual(['26/12/2026 09:00']);
+    expect(element.querySelector('table')?.getAttribute('aria-label')).toBe('Movimentações');
     expect(cells['product'].text).toEqual(['CAF-001 · Café em grãos']);
     expect(cells['type'].text).toEqual(['Saída']);
     expect(cells['reason'].text).toEqual(['Venda']);
@@ -241,6 +242,6 @@ describe('MovementHistory', () => {
     await open();
     await respond([]);
 
-    expect(element.textContent).toContain('Nenhuma movimentação encontrada.');
+    expect(element.querySelector('[role="status"]')?.textContent).toContain('Nenhuma movimentação encontrada.');
   });
 });

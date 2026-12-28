@@ -21,7 +21,7 @@
   </div>
 } @else if (tree.hasValue()) {
   @if (roots().length === 0) {
-    <p class="empty">Nenhuma categoria cadastrada.</p>
+    <p class="empty" role="status">Nenhuma categoria cadastrada.</p>
   } @else {
     <mat-tree [dataSource]="roots()" [childrenAccessor]="childrenOf" class="tree" aria-label="Árvore de categorias">
       <mat-nested-tree-node *matTreeNodeDef="let category">

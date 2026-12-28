@@ -213,6 +213,7 @@ describe('DashboardPage', () => {
     await open();
 
     expect(section('Resumo por motivo').querySelectorAll('tbody tr').length).toBe(8);
+    expect(section('Resumo por motivo').querySelector('table')?.getAttribute('aria-label')).toBe('Resumo por motivo');
     expect(summaryRow('Venda').textContent).toContain('214');
     expect(summaryRow('Venda').textContent).toContain('913');
     expect(summaryRow('Venda').querySelector<HTMLElement>('.bar')?.style.width).toBe('100%');

@@ -103,6 +103,7 @@ describe('SupplierList', () => {
     const cells = await (await loader.getHarness(MatTableHarness)).getCellTextByColumnName();
 
     expect(cells['legalName'].text).toEqual(['Distribuidora Boa Safra Ltda', 'Atacado Antigo Ltda']);
+    expect(element.querySelector('table')?.getAttribute('aria-label')).toBe('Fornecedores');
     expect(cells['cnpj'].text).toEqual(['11.222.333/0001-81', '—']);
     expect(cells['contact'].text).toEqual(['Carlos Lima · (41) 3000-0000', '(41) 3000-0000']);
     expect(cells['status'].text).toEqual(['Ativo', 'Inativo']);
@@ -195,7 +196,7 @@ describe('SupplierList', () => {
     await open();
     await respond([]);
 
-    expect(element.textContent).toContain('Nenhum fornecedor encontrado.');
+    expect(element.querySelector('[role="status"]')?.textContent).toContain('Nenhum fornecedor encontrado.');
   });
 
   it('should offer to try again when the list fails to load', async () => {

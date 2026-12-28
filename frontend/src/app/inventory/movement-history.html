@@ -71,9 +71,9 @@
 } @else if (movements.hasValue()) {
   @let result = movements.value();
   @if (result.content.length === 0) {
-    <p class="empty">Nenhuma movimentação encontrada.</p>
+    <p class="empty" role="status">Nenhuma movimentação encontrada.</p>
   } @else {
-    <table mat-table [dataSource]="result.content" class="table">
+    <table mat-table [dataSource]="result.content" class="table" aria-label="Movimentações">
       <ng-container matColumnDef="occurredAt">
         <th mat-header-cell *matHeaderCellDef>Data</th>
         <td mat-cell *matCellDef="let movement">

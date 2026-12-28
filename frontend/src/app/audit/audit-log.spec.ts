@@ -166,6 +166,7 @@ describe('AuditLogPage', () => {
     await respond(await open(), [productUpdate]);
 
     const text = rowOf(310).textContent ?? '';
+    expect(element.querySelector('table')?.getAttribute('aria-label')).toBe('Registros da auditoria');
     expect(text).toContain('26/12/2026 09:00');
     expect(text).toContain('Produto #42');
     expect(text).toContain('Alteração');
@@ -209,7 +210,7 @@ describe('AuditLogPage', () => {
   it('should say when no record was found', async () => {
     await respond(await open(), []);
 
-    expect(element.textContent).toContain('Nenhum registro encontrado.');
+    expect(element.querySelector('[role="status"]')?.textContent).toContain('Nenhum registro encontrado.');
   });
 
   it('should offer to try again when the log fails to load', async () => {

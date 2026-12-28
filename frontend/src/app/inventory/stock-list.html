@@ -27,9 +27,9 @@
 } @else if (balances.hasValue()) {
   @let result = balances.value();
   @if (result.content.length === 0) {
-    <p class="empty">Nenhum produto encontrado.</p>
+    <p class="empty" role="status">Nenhum produto encontrado.</p>
   } @else {
-    <table mat-table [dataSource]="result.content" class="table">
+    <table mat-table [dataSource]="result.content" class="table" aria-label="Saldos do estoque">
       <ng-container matColumnDef="sku">
         <th mat-header-cell *matHeaderCellDef>SKU</th>
         <td mat-cell *matCellDef="let balance">{{ balance.sku }}</td>

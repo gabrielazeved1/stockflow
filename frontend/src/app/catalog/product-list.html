@@ -53,9 +53,9 @@
 } @else if (products.hasValue()) {
   @let result = products.value();
   @if (result.content.length === 0) {
-    <p class="empty">Nenhum produto encontrado.</p>
+    <p class="empty" role="status">Nenhum produto encontrado.</p>
   } @else {
-    <table mat-table [dataSource]="result.content" class="table">
+    <table mat-table [dataSource]="result.content" class="table" aria-label="Produtos">
       <ng-container matColumnDef="sku">
         <th mat-header-cell *matHeaderCellDef>SKU</th>
         <td mat-cell *matCellDef="let product">

@@ -132,6 +132,7 @@ describe('ProductList', () => {
     const cells = await (await loader.getHarness(MatTableHarness)).getCellTextByColumnName();
 
     expect(cells['sku'].text).toEqual(['CAF-001', 'OLD-001']);
+    expect(element.querySelector('table')?.getAttribute('aria-label')).toBe('Produtos');
     expect(cells['name'].text).toEqual(['Café em grãos', 'Descontinuado']);
     expect(cells['unit'].text).toEqual(['KG', 'KG']);
     expect(cells['salePrice'].text).toEqual(['R$\u00a065,90', '—']);
@@ -253,7 +254,7 @@ describe('ProductList', () => {
     await open();
     await respond([]);
 
-    expect(element.textContent).toContain('Nenhum produto encontrado.');
+    expect(element.querySelector('[role="status"]')?.textContent).toContain('Nenhum produto encontrado.');
   });
 
   it('should offer to try again when the list fails to load', async () => {

@@ -106,13 +106,14 @@ describe('StockList', () => {
   });
 
   it('should show each balance formatted, flagging the ones below the minimum', async () => {
-    await open();
+    const element = await open();
     await respond([coffee, water]);
 
     const table = await loader.getHarness(MatTableHarness);
     const rows = await table.getCellTextByColumnName();
 
     expect(rows['sku'].text).toEqual(['CAF-001', 'AGU-500']);
+    expect(element.querySelector('table')?.getAttribute('aria-label')).toBe('Saldos do estoque');
     expect(rows['name'].text).toEqual(['Café em grãos', 'Água mineral 500 ml']);
     expect(rows['unit'].text).toEqual(['KG', 'UN']);
     expect(rows['quantity'].text).toEqual(['2,5', '1.234']);
@@ -200,7 +201,7 @@ describe('StockList', () => {
     const element = await open('/estoque?q=nada');
     await respond([]);
 
-    expect(element.textContent).toContain('Nenhum produto encontrado.');
+    expect(element.querySelector('[role="status"]')?.textContent).toContain('Nenhum produto encontrado.');
   });
 
   it('should explain a network failure and try again on request', async () => {

@@ -92,6 +92,7 @@ describe('UserList', () => {
     const cells = await (await loader.getHarness(MatTableHarness)).getCellTextByColumnName();
 
     expect(cells['name'].text).toEqual(['Admin Geral', 'Ana Souza', 'Bruno Lima']);
+    expect(element.querySelector('table')?.getAttribute('aria-label')).toBe('Usuários');
     expect(cells['email'].text).toEqual(['admin@stockflow.example', 'ana@stockflow.example', 'bruno@stockflow.example']);
     expect(cells['role'].text).toEqual(['Administrador', 'Operador', 'Gerente']);
     expect(cells['status'].text).toEqual(['Ativo', 'Ativo', 'Inativo']);
@@ -164,7 +165,7 @@ describe('UserList', () => {
     await open();
     await respond([]);
 
-    expect(element.textContent).toContain('Nenhum usuário encontrado.');
+    expect(element.querySelector('[role="status"]')?.textContent).toContain('Nenhum usuário encontrado.');
   });
 
   it('should offer to try again when the list fails to load', async () => {

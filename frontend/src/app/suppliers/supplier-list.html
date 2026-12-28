@@ -41,9 +41,9 @@
 } @else if (suppliers.hasValue()) {
   @let result = suppliers.value();
   @if (result.content.length === 0) {
-    <p class="empty">Nenhum fornecedor encontrado.</p>
+    <p class="empty" role="status">Nenhum fornecedor encontrado.</p>
   } @else {
-    <table mat-table [dataSource]="result.content" class="table">
+    <table mat-table [dataSource]="result.content" class="table" aria-label="Fornecedores">
       <ng-container matColumnDef="legalName">
         <th mat-header-cell *matHeaderCellDef>Razão social</th>
         <td mat-cell *matCellDef="let supplier">{{ supplier.legalName }}</td>
