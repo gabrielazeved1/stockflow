@@ -1,0 +1,92 @@
+#!/usr/bin/env bash
+# roda o ponta a ponta contra um banco e uma api descartáveis
+# uso: e2e/run.sh [arquivo-ou-filtro do playwright...], por exemplo e2e/run.sh session
+set -euo pipefail
+
+fail() {
+    echo "Erro: $*" >&2
+    exit 1
+}
+
+command -v docker > /dev/null || fail "docker não encontrado no PATH"
+command -v java > /dev/null || fail "java não encontrado no PATH"
+command -v openssl > /dev/null || fail "openssl não encontrado no PATH"
+docker info > /dev/null 2>&1 || fail "o docker não está respondendo, abra o Docker Desktop"
+
+frontend_dir="$(cd "$(dirname "$0")/.." && pwd)"
+backend_dir="$(cd "$frontend_dir/../backend" && pwd)"
+
+db_container=stockflow-e2e-db
+db_port=5546
+api_port=8090
+web_port=4300
+
+state_dir="$(mktemp -d)"
+api_pid=""
+web_pid=""
+
+cleanup() {
+    [[ -n $web_pid ]] && kill "$web_pid" 2> /dev/null || true
+    [[ -n $api_pid ]] && kill "$api_pid" 2> /dev/null || true
+    docker stop "$db_container" > /dev/null 2>&1 || true
+    rm -rf "$state_dir"
+}
+trap cleanup EXIT
+
+wait_for() {
+    local description=$1 url=$2 seconds=$3
+    for _ in $(seq "$seconds"); do
+        curl -fsS -o /dev/null "$url" 2> /dev/null && return 0
+        sleep 1
+    done
+    echo "Erro: $description não respondeu em ${seconds}s ($url)" >&2
+    return 1
+}
+
+for port in $db_port $api_port $web_port; do
+    ! lsof -iTCP:"$port" -sTCP:LISTEN > /dev/null 2>&1 || fail "a porta $port já está em uso"
+done
+
+echo "== banco descartável na porta $db_port =="
+docker run --rm -d --name "$db_container" --tmpfs /var/lib/postgresql \
+    -e POSTGRES_DB=stockflow -e POSTGRES_USER=stockflow -e POSTGRES_PASSWORD=stockflow \
+    -p "$db_port:5432" postgres:18-alpine > /dev/null
+for _ in $(seq 60); do
+    docker exec "$db_container" pg_isready -U stockflow -d stockflow > /dev/null 2>&1 && break
+    sleep 1
+done
+
+echo "== api na porta $api_port =="
+(cd "$backend_dir" && ./mvnw -q -DskipTests package)
+jar="$(ls "$backend_dir"/target/stockflow-api-*.jar | grep -v plain | head -1)"
+[[ -f $jar ]] || fail "jar da api não encontrado em $backend_dir/target"
+
+# segredos gerados a cada rodada, nunca gravados em arquivo versionado
+export STOCKFLOW_JWT_SECRET="$(openssl rand -base64 48)"
+export E2E_ADMIN_EMAIL=admin@e2e.local
+export E2E_ADMIN_PASSWORD="$(openssl rand -hex 16)"
+STOCKFLOW_ADMIN_EMAIL=$E2E_ADMIN_EMAIL STOCKFLOW_ADMIN_PASSWORD=$E2E_ADMIN_PASSWORD \
+    java -Xmx384m -jar "$jar" \
+    --spring.docker.compose.enabled=false \
+    --server.port="$api_port" \
+    --spring.datasource.url="jdbc:postgresql://localhost:$db_port/stockflow" \
+    --spring.datasource.username=stockflow \
+    --spring.datasource.password=stockflow \
+    > "$state_dir/api.log" 2>&1 &
+api_pid=$!
+disown "$api_pid"
+wait_for "a api" "http://localhost:$api_port/actuator/health" 120 || { tail -40 "$state_dir/api.log"; exit 1; }
+
+echo "== aplicação web na porta $web_port =="
+cd "$frontend_dir"
+# o cli roda direto no node para que o pid guardado seja o do servidor e o kill o derrube
+node node_modules/@angular/cli/bin/ng.js serve --port "$web_port" --proxy-config e2e/proxy.e2e.json \
+    > "$state_dir/web.log" 2>&1 &
+web_pid=$!
+disown "$web_pid"
+wait_for "o ng serve" "http://localhost:$web_port/" 120 || { tail -40 "$state_dir/web.log"; exit 1; }
+
+echo "== playwright =="
+export E2E_BASE_URL="http://localhost:$web_port"
+export E2E_STATE_FILE="$state_dir/state.json"
+npx playwright test "$@"
