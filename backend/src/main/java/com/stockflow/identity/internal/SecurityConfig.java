@@ -66,6 +66,7 @@ class SecurityConfig {
                         .requestMatchers("/api/v1/users/me/**").authenticated()
                         .requestMatchers("/api/v1/users/**").hasRole("ADMIN")
                         .requestMatchers("/api/v1/audit-logs/**").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/dashboard").hasAnyRole(MANAGEMENT_ROLES)
                         .anyRequest().authenticated())
                 .build();
     }
