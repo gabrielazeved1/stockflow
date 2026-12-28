@@ -260,6 +260,19 @@ class DashboardControllerTests {
     }
 
     @Test
+    void shouldNameProductAndCurrentNameOfAuthorInLatestMovements() {
+        var product = product(true, null, "0", "0");
+        inbound(product, 4, JAN_2100);
+        jdbc.sql("UPDATE products SET name = 'Café do painel' WHERE id = :id").param("id", product).update();
+        jdbc.sql("UPDATE users SET name = 'Gerente renomeado' WHERE id = :id").param("id", manager.id()).update();
+
+        var movement = read("").get("latestMovements").get(0);
+
+        assertThat(movement.get("productName").asString()).isEqualTo("Café do painel");
+        assertThat(movement.get("createdByName").asString()).isEqualTo("Gerente renomeado");
+    }
+
+    @Test
     void shouldKeepLatestMovementsIndependentOfThePeriod() {
         var product = product(true, null, "0", "0");
         inbound(product, 0, JAN_2100);

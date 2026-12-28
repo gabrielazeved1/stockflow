@@ -64,18 +64,20 @@ record DashboardResponse(
             @Schema(description = "Quanto falta para o mínimo", example = "6") BigDecimal shortfall) {
     }
 
-    @Schema(requiredProperties = {"id", "productId", "sku", "type", "reason", "quantityDelta", "balanceBefore",
-            "balanceAfter", "createdBy", "occurredAt"})
+    @Schema(requiredProperties = {"id", "productId", "sku", "productName", "type", "reason", "quantityDelta",
+            "balanceBefore", "balanceAfter", "createdBy", "createdByName", "occurredAt"})
     record LatestMovement(
             @Schema(description = "Identificador da movimentação", example = "1001") long id,
             @Schema(description = "Produto movimentado", example = "42") long productId,
             @Schema(description = "SKU do produto", example = "CAF-001") String sku,
+            @Schema(description = "Nome atual do produto", example = "Café torrado 500 g") String productName,
             @Schema(description = "Tipo: INBOUND, OUTBOUND ou ADJUSTMENT", example = "OUTBOUND") MovementType type,
             @Schema(description = "Motivo da movimentação", example = "SALE") MovementReason reason,
             @Schema(description = "Variação do saldo, negativa nas saídas", example = "-2") BigDecimal quantityDelta,
             @Schema(description = "Saldo antes", example = "6") BigDecimal balanceBefore,
             @Schema(description = "Saldo depois", example = "4") BigDecimal balanceAfter,
             @Schema(description = "Usuário que registrou", example = "7") long createdBy,
+            @Schema(description = "Nome atual de quem registrou", example = "Ana Souza") String createdByName,
             @Schema(description = "Quando ocorreu", example = "2026-12-26T12:00:00Z") Instant occurredAt) {
     }
 

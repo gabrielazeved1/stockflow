@@ -216,8 +216,8 @@ class SecurityTests {
                 "StockValue", List.of("amount", "label", "productsWithoutCost"),
                 "LowStock", List.of("total", "items"),
                 "LowStockItem", List.of("productId", "sku", "name", "balance", "minQuantity", "shortfall"),
-                "LatestMovement", List.of("id", "productId", "sku", "type", "reason", "quantityDelta", "balanceBefore",
-                        "balanceAfter", "createdBy", "occurredAt"),
+                "LatestMovement", List.of("id", "productId", "sku", "productName", "type", "reason", "quantityDelta",
+                        "balanceBefore", "balanceAfter", "createdBy", "createdByName", "occurredAt"),
                 "TopProduct", List.of("productId", "sku", "name", "active", "movements"),
                 "SummaryRow", List.of("type", "reason", "movements", "quantity"));
 

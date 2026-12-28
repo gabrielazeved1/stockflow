@@ -79,6 +79,17 @@ class AuditLogControllerTests {
     }
 
     @Test
+    void shouldNameTheCurrentNameOfTheActor() throws Exception {
+        var entityId = uniqueEntityId();
+        insert("PRODUCT", entityId, "CREATED", BASE);
+        jdbc.sql("UPDATE users SET name = 'Administradora renomeada' WHERE id = :id").param("id", actorId).update();
+
+        var record = json(get("actorId=" + actorId + "&entityId=" + entityId)).path("content").get(0);
+
+        assertThat(record.path("actorName").asString()).isEqualTo("Administradora renomeada");
+    }
+
+    @Test
     void shouldFilterByEntityTypeAndEntityId() throws Exception {
         var entityId = uniqueEntityId();
         var product = insert("PRODUCT", entityId, "CREATED", BASE);

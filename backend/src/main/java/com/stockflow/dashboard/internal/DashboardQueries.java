@@ -87,18 +87,21 @@ class DashboardQueries {
 
     private List<LatestMovement> latestMovements() {
         return jdbc.sql("""
-                SELECT m.id, m.product_id, p.sku, m.type, m.reason, m.quantity_delta, m.balance_before,
-                       m.balance_after, m.created_by, m.occurred_at
-                FROM stock_movements m JOIN products p ON p.id = m.product_id
+                SELECT m.id, m.product_id, p.sku, p.name AS product_name, m.type, m.reason, m.quantity_delta,
+                       m.balance_before, m.balance_after, m.created_by, u.name AS created_by_name, m.occurred_at
+                FROM stock_movements m
+                JOIN products p ON p.id = m.product_id
+                JOIN users u ON u.id = m.created_by
                 ORDER BY m.occurred_at DESC, m.id DESC
                 LIMIT :limit
                 """)
                 .param("limit", LIST_SIZE)
                 .query((rs, row) -> new LatestMovement(rs.getLong("id"), rs.getLong("product_id"),
-                        rs.getString("sku"), MovementType.valueOf(rs.getString("type")),
+                        rs.getString("sku"), rs.getString("product_name"), MovementType.valueOf(rs.getString("type")),
                         MovementReason.valueOf(rs.getString("reason")), rs.getBigDecimal("quantity_delta"),
                         rs.getBigDecimal("balance_before"), rs.getBigDecimal("balance_after"),
-                        rs.getLong("created_by"), rs.getTimestamp("occurred_at").toInstant()))
+                        rs.getLong("created_by"), rs.getString("created_by_name"),
+                        rs.getTimestamp("occurred_at").toInstant()))
                 .list();
     }
 
