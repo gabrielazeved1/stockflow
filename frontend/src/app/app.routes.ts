@@ -138,6 +138,13 @@ export const routes: Routes = [
         data: { roles: admins },
       },
       {
+        path: 'auditoria',
+        loadComponent: () => import('./audit/audit-log').then((m) => m.AuditLogPage),
+        canMatch: [roleCanMatch],
+        canActivate: [roleCanActivate],
+        data: { roles: admins, menu: { label: 'Auditoria', order: 8 } },
+      },
+      {
         path: 'minha-senha',
         loadComponent: () => import('./users/change-password').then((m) => m.ChangePassword),
         canMatch: [roleCanMatch],
