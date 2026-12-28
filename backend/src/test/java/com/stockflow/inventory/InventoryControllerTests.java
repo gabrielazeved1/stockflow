@@ -143,6 +143,20 @@ class InventoryControllerTests {
     }
 
     @Test
+    void shouldTellWhetherTheProductAcceptsMovements() {
+        var active = createProduct(token + "-1", "Lote " + token + " ativo", "0");
+        var inactive = createProduct(token + "-2", "Lote " + token + " inativo", "0");
+        jdbc.sql("UPDATE products SET active = false WHERE id = :id").param("id", inactive).update();
+
+        var list = get("/api/v1/inventory?q=" + token.toLowerCase());
+
+        assertThat(list).hasStatusOk();
+        assertThat(list).bodyJson().extractingPath("$.content[*].active").asArray().containsExactly(true, false);
+        assertThat(get("/api/v1/inventory/" + active)).bodyJson().extractingPath("$.active").isEqualTo(true);
+        assertThat(get("/api/v1/inventory/" + inactive)).bodyJson().extractingPath("$.active").isEqualTo(false);
+    }
+
+    @Test
     void shouldCapPageSizeAt100() {
         var result = get("/api/v1/inventory?size=500");
 

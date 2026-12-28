@@ -27,7 +27,7 @@ import org.springframework.util.StringUtils;
 class InventoryQueries {
 
     private static final String BALANCE_SELECT = """
-            SELECT p.id, p.sku, p.name, p.unit, b.quantity, p.min_quantity, b.updated_at,
+            SELECT p.id, p.sku, p.name, p.unit, p.active, b.quantity, p.min_quantity, b.updated_at,
                    b.quantity < p.min_quantity AS below_minimum
             FROM inventory_balances b JOIN products p ON p.id = b.product_id
             """;
@@ -150,6 +150,7 @@ class InventoryQueries {
                 rs.getBigDecimal("quantity"),
                 rs.getBigDecimal("min_quantity"),
                 rs.getBoolean("below_minimum"),
+                rs.getBoolean("active"),
                 rs.getTimestamp("updated_at").toInstant());
     }
 }
