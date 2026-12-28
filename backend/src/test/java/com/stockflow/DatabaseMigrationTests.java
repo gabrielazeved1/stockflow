@@ -291,6 +291,15 @@ class DatabaseMigrationTests {
     }
 
     @Test
+    void shouldCoverTheMovementColumnsTheDashboardReadsByPeriod() {
+        var definition = jdbc.sql("SELECT indexdef FROM pg_indexes WHERE indexname = 'ix_movements_period_covering'")
+                .query(String.class)
+                .single();
+
+        assertThat(definition).contains("(occurred_at) INCLUDE (product_id, type, reason, quantity_delta)");
+    }
+
+    @Test
     void shouldAcceptValidAuditLog() {
         assertThatCode(() -> insertAuditLog(Map.of())).doesNotThrowAnyException();
     }
