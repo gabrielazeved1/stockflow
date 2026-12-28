@@ -10,16 +10,20 @@ test('o proxy da aplicação alcança a api', async ({ request }) => {
   expect(response.status()).toBe(200);
 });
 
-test('cada perfil entra numa tela válida', async ({ browser }) => {
-  // enquanto o dashboard não existe, admin e gerente também caem no estoque (data-model §1)
-  for (const credentials of [state.operator, state.manager, state.admin]) {
+test('cada perfil entra na sua tela inicial', async ({ browser }) => {
+  const homes = [
+    { credentials: state.operator, url: /\/estoque$/, heading: 'Estoque' },
+    { credentials: state.manager, url: /\/dashboard$/, heading: 'Dashboard' },
+    { credentials: state.admin, url: /\/dashboard$/, heading: 'Dashboard' },
+  ];
+  for (const { credentials, url, heading } of homes) {
     const context = await browser.newContext();
     const page = await context.newPage();
 
     await signIn(page, credentials);
 
-    await expect(page).toHaveURL(/\/estoque$/);
-    await expect(page.getByRole('heading', { name: 'Estoque' })).toBeVisible();
+    await expect(page).toHaveURL(url);
+    await expect(page.getByRole('heading', { name: heading, exact: true })).toBeVisible();
     await expect(page.getByText('Página não encontrada')).toHaveCount(0);
     await context.close();
   }

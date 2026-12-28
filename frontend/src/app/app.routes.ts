@@ -23,6 +23,13 @@ export const routes: Routes = [
     children: [
       { path: '', pathMatch: 'full', redirectTo: () => inject(Session).homeUrl() },
       {
+        path: 'dashboard',
+        loadComponent: () => import('./dashboard/dashboard').then((m) => m.DashboardPage),
+        canMatch: [roleCanMatch],
+        canActivate: [roleCanActivate],
+        data: { roles: managers, menu: { label: 'Dashboard', order: 1 } },
+      },
+      {
         path: 'estoque',
         loadComponent: () => import('./inventory/stock-list').then((m) => m.StockList),
         canMatch: [roleCanMatch],

@@ -1,0 +1,140 @@
+<header class="page-header">
+  <div>
+    <h1>Dashboard</h1>
+    @if (period()) {
+      <p class="period">Período: {{ period() }}</p>
+    }
+  </div>
+  <div class="filters">
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
+      <mat-label>De</mat-label>
+      <input matInput type="date" name="from" [value]="from()" (change)="choosePeriod('de', $any($event.target).value)" />
+    </mat-form-field>
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
+      <mat-label>Até</mat-label>
+      <input matInput type="date" name="to" [value]="to()" (change)="choosePeriod('ate', $any($event.target).value)" />
+    </mat-form-field>
+  </div>
+</header>
+
+@if (dashboard.isLoading()) {
+  <mat-progress-bar mode="indeterminate" aria-label="Carregando indicadores" />
+}
+
+@if (failure(); as message) {
+  <div class="failure" role="alert">
+    <span>{{ message }}</span>
+    <button mat-button type="button" (click)="dashboard.reload()">Tentar de novo</button>
+  </div>
+} @else if (data(); as data) {
+  <div class="grid">
+    <section class="card">
+      <h2>Produtos ativos</h2>
+      <p class="figure">{{ count(data.activeProducts) }}</p>
+    </section>
+
+    <section class="card">
+      <h2>Valor do estoque</h2>
+      <p class="figure">{{ money(data.stockValue.amount) }}</p>
+      <p class="note">{{ data.stockValue.label }}</p>
+      @if (data.stockValue.productsWithoutCost > 0) {
+        <p class="warning">{{ withoutCost(data.stockValue.productsWithoutCost) }}</p>
+      }
+    </section>
+
+    <section class="card wide">
+      <h2>Estoque baixo ({{ count(data.lowStock.total) }})</h2>
+      @if (data.lowStock.items.length === 0) {
+        <p class="empty">Nenhum produto abaixo do mínimo.</p>
+      } @else {
+        <ul class="list">
+          @for (item of data.lowStock.items; track item.productId) {
+            <li>
+              <a [routerLink]="['/produtos', item.productId]">{{ item.sku }} · {{ item.name }}</a>
+              <span class="detail">
+                saldo {{ quantity(item.balance) }} de {{ quantity(item.minQuantity) }}, faltam {{ quantity(item.shortfall) }}
+              </span>
+            </li>
+          }
+        </ul>
+        <a mat-button routerLink="/estoque" [queryParams]="{ baixo: 1 }">Ver todos</a>
+      }
+    </section>
+
+    <section class="card wide">
+      <h2>Últimas movimentações</h2>
+      @if (data.latestMovements.length === 0) {
+        <p class="empty">Nenhuma movimentação registrada.</p>
+      } @else {
+        <ul class="list">
+          @for (movement of data.latestMovements; track movement.id) {
+            <li>
+              <a [routerLink]="['/movimentacoes', movement.id]">{{ movement.productName }}</a>
+              <span class="detail">
+                {{ movementLabel(movement) }} · {{ quantity(movement.quantityDelta, true) }} ·
+                {{ movement.createdByName }} · {{ dateTime(movement.occurredAt) }}
+              </span>
+            </li>
+          }
+        </ul>
+      }
+    </section>
+
+    <section class="card wide">
+      <h2>Mais movimentados</h2>
+      @if (data.topProducts.length === 0) {
+        <p class="empty">Nenhuma movimentação no período.</p>
+      } @else {
+        <ol class="list">
+          @for (product of data.topProducts; track product.productId) {
+            <li>
+              <a [routerLink]="['/produtos', product.productId]">{{ product.sku }} · {{ product.name }}</a>
+              @if (!product.active) {
+                <span class="badge inactive">Inativo</span>
+              }
+              <span class="detail">{{ count(product.movements) }} movimentações</span>
+            </li>
+          }
+        </ol>
+      }
+    </section>
+
+    <section class="card wide">
+      <h2>Resumo por motivo</h2>
+      @if (withoutMovements()) {
+        <p class="empty">Nenhuma movimentação no período.</p>
+      }
+      <table class="summary">
+        <thead>
+          <tr>
+            <th scope="col">Motivo</th>
+            <th scope="col">Tipo</th>
+            <th scope="col" class="number">Movimentações</th>
+            <th scope="col" class="number">Quantidade</th>
+            <th scope="col"><span class="visually-hidden">Proporção</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (row of data.movementSummary; track row.reason) {
+            <tr>
+              <th scope="row">{{ reasonLabel(row) }}</th>
+              <td>{{ typeLabel(row) }}</td>
+              <td class="number">{{ count(row.movements) }}</td>
+              <td class="number">
+                {{ quantity(row.quantity) }}
+                @if (row.increased !== undefined && row.decreased !== undefined) {
+                  <span class="detail">
+                    (acréscimos {{ quantity(row.increased) }}, reduções {{ quantity(row.decreased) }})
+                  </span>
+                }
+              </td>
+              <td class="bar-cell" aria-hidden="true">
+                <span class="bar" [style.width]="barWidth(row)"></span>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </section>
+  </div>
+}

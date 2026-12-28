@@ -9,8 +9,8 @@ import { Role } from './core/format/labels';
 // tabela "menu por perfil" de contracts/ui-routes.md, só com as telas já registradas
 // cada tarefa que registra uma tela com menu acrescenta a sua linha aqui
 const expectedMenu: Record<Role, string[]> = {
-  ADMIN: ['Estoque', 'Movimentações', 'Produtos', 'Categorias', 'Fornecedores'],
-  MANAGER: ['Estoque', 'Movimentações', 'Produtos', 'Categorias', 'Fornecedores'],
+  ADMIN: ['Dashboard', 'Estoque', 'Movimentações', 'Produtos', 'Categorias', 'Fornecedores'],
+  MANAGER: ['Dashboard', 'Estoque', 'Movimentações', 'Produtos', 'Categorias', 'Fornecedores'],
   OPERATOR: ['Estoque', 'Movimentações', 'Produtos'],
 };
 
@@ -51,6 +51,25 @@ describe('app routes', () => {
       await harness.navigateByUrl('/');
 
       expect(router.url).toBe(session.homeUrl());
+    });
+
+    it.each([
+      ['ADMIN', '/dashboard'],
+      ['MANAGER', '/dashboard'],
+      ['OPERATOR', '/estoque'],
+    ] as const)('should open the %s on %s', async (role, home) => {
+      session.signIn('token', {
+        id: 1,
+        name: 'Ana',
+        email: 'ana@stockflow.example',
+        role,
+        active: true,
+        createdAt: '',
+      });
+
+      await harness.navigateByUrl('/');
+
+      expect(router.url).toBe(home);
     });
 
     it('should keep an operator away from the adjustment typed in the address', async () => {

@@ -85,6 +85,7 @@ test('o gerente registra uma compra com fornecedor e custo pela tela de moviment
 
 test('o gerente ajusta pela contagem vendo a diferença antes de confirmar', async ({ page }) => {
   await signIn(page, state.manager);
+  await page.getByRole('link', { name: 'Estoque' }).click();
   await page.getByLabel('Buscar por nome ou SKU').fill('E2E-UN-001');
   await page.getByLabel('Buscar por nome ou SKU').press('Enter');
   const before = Number(await balanceShown(page, 'E2E-UN-001'));
@@ -173,6 +174,7 @@ test('saída maior que o saldo mostra a mensagem do servidor e mantém o formul�
 
 test('produto inativo não tem ações no estoque', async ({ page }) => {
   await signIn(page, state.admin);
+  await page.getByRole('link', { name: 'Estoque' }).click();
   await page.getByLabel('Buscar por nome ou SKU').fill('E2E-UN-002');
   await page.getByLabel('Buscar por nome ou SKU').press('Enter');
 
