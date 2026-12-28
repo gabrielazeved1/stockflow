@@ -7,6 +7,7 @@ import com.stockflow.support.TestTokens;
 import com.stockflow.support.TestUsers;
 import com.stockflow.support.TestUsers.TestUser;
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -60,6 +61,34 @@ class IdempotencyTests {
         assertThat(replay).bodyJson().extractingPath("$.id").isEqualTo((int) originalId);
         assertThat(balance()).isEqualByComparingTo("5");
         assertThat(movements()).isEqualTo(1);
+    }
+
+    @Test
+    void shouldNameProductAndAuthorWhenRecordingAndWhenReplaying() {
+        var manager = new TestUsers(jdbc).manager();
+        renameUser(operator, "Ana Operadora");
+        renameUser(manager, "Bruno Gerente");
+        var inboundKey = UUID.randomUUID().toString();
+
+        var created = List.of(
+                post(operator, "inbound", inboundKey, inbound("5")),
+                post(operator, "outbound", UUID.randomUUID().toString(),
+                        "{\"productId\": %d, \"quantity\": 1, \"reason\": \"SALE\"}".formatted(productId)),
+                post(manager, "adjustments", UUID.randomUUID().toString(),
+                        "{\"productId\": %d, \"countedQuantity\": 7, \"justification\": \"Contagem do fim do mês\"}"
+                                .formatted(productId)));
+        var replay = post(operator, "inbound", inboundKey, inbound("5"));
+
+        for (var result : created) {
+            assertThat(result).hasStatus(HttpStatus.CREATED);
+            assertThat(result).bodyJson().extractingPath("$.productName").isEqualTo("Produto idempotente");
+        }
+        assertThat(created.get(0)).bodyJson().extractingPath("$.createdByName").isEqualTo("Ana Operadora");
+        assertThat(created.get(1)).bodyJson().extractingPath("$.createdByName").isEqualTo("Ana Operadora");
+        assertThat(created.get(2)).bodyJson().extractingPath("$.createdByName").isEqualTo("Bruno Gerente");
+        assertThat(replay).hasStatus(HttpStatus.OK);
+        assertThat(replay).bodyJson().extractingPath("$.productName").isEqualTo("Produto idempotente");
+        assertThat(replay).bodyJson().extractingPath("$.createdByName").isEqualTo("Ana Operadora");
     }
 
     @Test
@@ -154,6 +183,10 @@ class IdempotencyTests {
                 .exchange();
         assertThat(result).hasStatus(HttpStatus.CREATED);
         return jdbc.sql("SELECT id FROM products WHERE sku = :sku").param("sku", sku).query(Long.class).single();
+    }
+
+    private void renameUser(TestUser user, String name) {
+        jdbc.sql("UPDATE users SET name = :name WHERE id = :id").param("name", name).param("id", user.id()).update();
     }
 
     private long movementId(String key) {

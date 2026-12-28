@@ -33,9 +33,10 @@ class InventoryQueries {
             """;
 
     private static final String MOVEMENT_SELECT = """
-            SELECT m.*, p.sku, s.legal_name AS supplier_name
+            SELECT m.*, p.sku, p.name AS product_name, u.name AS created_by_name, s.legal_name AS supplier_name
             FROM stock_movements m
             JOIN products p ON p.id = m.product_id
+            JOIN users u ON u.id = m.created_by
             LEFT JOIN suppliers s ON s.id = m.supplier_id
             """;
 
@@ -138,7 +139,24 @@ class InventoryQueries {
     }
 
     private static MovementResponse mapMovement(ResultSet rs, int rowNum) throws SQLException {
-        return MovementResponse.from(StockLedger.map(rs, rowNum), rs.getString("sku"), rs.getString("supplier_name"));
+        return new MovementResponse(
+                rs.getLong("id"),
+                rs.getLong("product_id"),
+                rs.getString("sku"),
+                rs.getString("product_name"),
+                MovementType.valueOf(rs.getString("type")),
+                MovementReason.valueOf(rs.getString("reason")),
+                rs.getBigDecimal("quantity_delta"),
+                rs.getBigDecimal("balance_before"),
+                rs.getBigDecimal("balance_after"),
+                rs.getBigDecimal("counted_quantity"),
+                rs.getBigDecimal("unit_cost"),
+                rs.getString("notes"),
+                rs.getLong("created_by"),
+                rs.getString("created_by_name"),
+                rs.getTimestamp("occurred_at").toInstant(),
+                rs.getObject("supplier_id", Long.class),
+                rs.getString("supplier_name"));
     }
 
     private static BalanceResponse mapBalance(ResultSet rs, int rowNum) throws SQLException {

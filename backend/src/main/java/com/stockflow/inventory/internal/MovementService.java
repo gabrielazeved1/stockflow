@@ -11,11 +11,10 @@ import com.stockflow.shared.DomainException;
 import com.stockflow.shared.InactiveResourceException;
 import com.stockflow.shared.ProblemType;
 import com.stockflow.supplier.SupplierCatalog;
-import com.stockflow.supplier.SupplierSnapshot;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
-import java.util.function.LongFunction;
+import java.util.function.LongUnaryOperator;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -25,13 +24,15 @@ class MovementService {
     private final ProductCatalog catalog;
     private final SupplierCatalog supplierCatalog;
     private final StockLedger ledger;
+    private final InventoryQueries queries;
     private final CurrentUser currentUser;
 
     MovementService(ProductCatalog catalog, SupplierCatalog supplierCatalog, StockLedger ledger,
-            CurrentUser currentUser) {
+            InventoryQueries queries, CurrentUser currentUser) {
         this.catalog = catalog;
         this.supplierCatalog = supplierCatalog;
         this.ledger = ledger;
+        this.queries = queries;
         this.currentUser = currentUser;
     }
 
@@ -47,14 +48,13 @@ class MovementService {
             if (purchase != (request.unitCost() != null)) {
                 throw invalid("unitCost", purchase ? "é obrigatório em compras" : "só é permitido em compras");
             }
-            var supplier = lockActiveSupplier(request.reason(), request.supplierId());
+            lockActiveSupplier(request.reason(), request.supplierId());
 
             var after = ledger.applyDelta(product.id(), request.quantity())
                     .orElseThrow(() -> new IllegalStateException("saldo ausente para o produto " + product.id()));
-            var movement = ledger.insertMovement(new NewMovement(product.id(), MovementType.INBOUND,
+            return ledger.insertMovement(new NewMovement(product.id(), MovementType.INBOUND,
                     request.reason(), request.quantity(), after.subtract(request.quantity()), after, null,
                     request.unitCost(), request.notes(), idempotencyKey, hash, userId, request.supplierId()));
-            return MovementResponse.from(movement, product.sku(), supplier == null ? null : supplier.legalName());
         });
     }
 
@@ -66,16 +66,15 @@ class MovementService {
             var product = lockActiveProduct(request.productId());
             requireQuantityForUnit(product, request.quantity(), "quantity");
             requireReasonOf(MovementType.OUTBOUND, request.reason());
-            var supplier = lockActiveSupplier(request.reason(), request.supplierId());
+            lockActiveSupplier(request.reason(), request.supplierId());
 
             var delta = request.quantity().negate();
             var after = ledger.applyDelta(product.id(), delta)
                     .orElseThrow(() -> new InsufficientStockException(product.sku(),
                             ledger.currentBalance(product.id()), request.quantity()));
-            var movement = ledger.insertMovement(new NewMovement(product.id(), MovementType.OUTBOUND,
+            return ledger.insertMovement(new NewMovement(product.id(), MovementType.OUTBOUND,
                     request.reason(), delta, after.subtract(delta), after, null, null, request.notes(),
                     idempotencyKey, hash, userId, request.supplierId()));
-            return MovementResponse.from(movement, product.sku(), supplier == null ? null : supplier.legalName());
         });
     }
 
@@ -98,26 +97,31 @@ class MovementService {
                 throw new BusinessRuleException("A contagem é igual ao saldo atual, não há diferença a ajustar");
             }
             ledger.setBalance(product.id(), counted);
-            var movement = ledger.insertMovement(new NewMovement(product.id(), MovementType.ADJUSTMENT,
+            return ledger.insertMovement(new NewMovement(product.id(), MovementType.ADJUSTMENT,
                     MovementReason.INVENTORY_COUNT, delta, before, counted, counted, null, justification,
                     idempotencyKey, hash, userId, null));
-            return MovementResponse.from(movement, product.sku(), null);
         });
     }
 
     // a chave é resolvida antes de qualquer regra, assim o reenvio devolve o original mesmo sem saldo ou com produto inativo
-    private RecordedMovement replayOrRecord(String key, String hash, LongFunction<MovementResponse> record) {
+    private RecordedMovement replayOrRecord(String key, String hash, LongUnaryOperator record) {
         long userId = currentUser.id();
         ledger.lockIdempotencyKey(userId, key);
         var existing = ledger.findByKey(userId, key);
         if (existing.isPresent()) {
             var stored = existing.get();
-            if (!stored.movement().requestHash().equals(hash)) {
+            if (!stored.requestHash().equals(hash)) {
                 throw new IdempotencyKeyReusedException(key);
             }
-            return new RecordedMovement(MovementResponse.from(stored.movement(), stored.sku(), stored.supplierName()), true);
+            return new RecordedMovement(read(stored.movementId()), true);
         }
-        return new RecordedMovement(record.apply(userId), false);
+        return new RecordedMovement(read(record.applyAsLong(userId)), false);
+    }
+
+    // criação e reenvio devolvem a mesma leitura, com os nomes de produto, autor e fornecedor (research R10)
+    private MovementResponse read(long movementId) {
+        return queries.findMovement(movementId)
+                .orElseThrow(() -> new IllegalStateException("movimentação " + movementId + " sumiu na própria transação"));
     }
 
     private ProductSnapshot lockActiveProduct(long productId) {
@@ -129,20 +133,19 @@ class MovementService {
     }
 
     // rn18: o fornecedor é exigido ou proibido pelo motivo, e o lock vem depois do produto e antes do saldo
-    private SupplierSnapshot lockActiveSupplier(MovementReason reason, Long supplierId) {
+    private void lockActiveSupplier(MovementReason reason, Long supplierId) {
         if (reason.requiresSupplier() != (supplierId != null)) {
             throw invalid("supplierId", reason.requiresSupplier()
                     ? "é obrigatório em " + reason
                     : "só é permitido em compras e devoluções ao fornecedor");
         }
         if (supplierId == null) {
-            return null;
+            return;
         }
         var supplier = supplierCatalog.lockForMovement(supplierId);
         if (!supplier.active()) {
             throw new InactiveResourceException("O fornecedor " + supplier.legalName() + " está inativo");
         }
-        return supplier;
     }
 
     private static void requireQuantityForUnit(ProductSnapshot product, BigDecimal quantity, String field) {

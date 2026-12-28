@@ -151,6 +151,21 @@ class MovementQueryTests {
     }
 
     @Test
+    void shouldNameProductAndCurrentNameOfAuthor() {
+        jdbc.sql("UPDATE users SET name = 'Alice Renomeada' WHERE id = :id").param("id", alice.id()).update();
+
+        var detail = get("/api/v1/stock-movements/" + id(1));
+        var list = get("/api/v1/stock-movements?productId=" + notebook);
+
+        assertThat(detail).bodyJson().extractingPath("$.productName").isEqualTo("Produto do histórico");
+        assertThat(detail).bodyJson().extractingPath("$.createdByName").isEqualTo("Alice Renomeada");
+        assertThat(list).bodyJson().extractingPath("$.content[*].productName").asArray()
+                .containsOnly("Produto do histórico");
+        assertThat(list).bodyJson().extractingPath("$.content[*].createdByName").asArray()
+                .containsExactly("Usuário OPERATOR", "Alice Renomeada", "Alice Renomeada");
+    }
+
+    @Test
     void shouldReturnNotFoundForUnknownMovement() {
         var result = get("/api/v1/stock-movements/" + Long.MAX_VALUE);
 
