@@ -1,0 +1,118 @@
+<header class="page-header">
+  <h1>{{ title() }}</h1>
+  <a mat-button routerLink="/movimentacoes">Ver histórico</a>
+</header>
+
+@if (result(); as movement) {
+  <div class="confirmation" role="status">
+    <strong>Movimentação registrada</strong>
+    <span>{{ movement.sku }} · {{ movement.productName }}</span>
+    <span>Saldo anterior: {{ quantity(movement.balanceBefore) }}</span>
+    <span>Saldo posterior: {{ quantity(movement.balanceAfter) }}</span>
+    <a mat-button [routerLink]="['/movimentacoes', movement.id]">Ver detalhe</a>
+  </div>
+}
+
+@if (failure().length > 0) {
+  <div class="failure" role="alert">
+    @for (message of failure(); track $index) {
+      <p>{{ message }}</p>
+    }
+  </div>
+}
+
+<form [formGroup]="form" (ngSubmit)="submit()" novalidate class="form">
+  <app-product-picker [control]="form.controls.product" [initialId]="initialProductId()" />
+
+  @if (type() !== 'INBOUND' && balance.hasValue()) {
+    <p class="balance">Saldo atual: {{ quantity(balance.value().quantity) }}</p>
+  }
+
+  @if (type() === 'ADJUSTMENT') {
+    <mat-form-field appearance="outline">
+      <mat-label>Quantidade contada</mat-label>
+      <input matInput name="countedQuantity" formControlName="countedQuantity" inputmode="decimal" />
+      @if (form.controls.countedQuantity.hasError('required')) {
+        <mat-error>Informe a quantidade contada</mat-error>
+      } @else if (errorOf('countedQuantity'); as message) {
+        <mat-error>{{ message }}</mat-error>
+      }
+    </mat-form-field>
+
+    @if (adjustmentDifference(); as diff) {
+      @if (diff === '0') {
+        <p class="failure-inline">A contagem é igual ao saldo atual, não há diferença a ajustar</p>
+      } @else {
+        <p class="preview">Diferença: {{ signedDifference(diff) }}</p>
+      }
+    }
+
+    <mat-form-field appearance="outline">
+      <mat-label>Justificativa</mat-label>
+      <textarea matInput name="justification" formControlName="justification" rows="3"></textarea>
+      @if (form.controls.justification.hasError('required')) {
+        <mat-error>Informe a justificativa</mat-error>
+      } @else if (form.controls.justification.hasError('trimmedLength')) {
+        <mat-error>A justificativa precisa de 10 a 500 caracteres</mat-error>
+      } @else if (form.controls.justification.hasError('server')) {
+        <mat-error>{{ form.controls.justification.getError('server') }}</mat-error>
+      }
+    </mat-form-field>
+  } @else {
+    <mat-form-field appearance="outline">
+      <mat-label>Motivo</mat-label>
+      <mat-select name="reason" formControlName="reason">
+        @for (reason of reasons(); track reason.value) {
+          <mat-option [value]="reason.value">{{ reason.label }}</mat-option>
+        }
+      </mat-select>
+      @if (form.controls.reason.hasError('required')) {
+        <mat-error>Escolha o motivo</mat-error>
+      } @else if (form.controls.reason.hasError('server')) {
+        <mat-error>{{ form.controls.reason.getError('server') }}</mat-error>
+      }
+    </mat-form-field>
+
+    <mat-form-field appearance="outline">
+      <mat-label>Quantidade</mat-label>
+      <input matInput name="quantity" formControlName="quantity" inputmode="decimal" />
+      @if (unit(); as unit) {
+        <span matTextSuffix>{{ unit }}</span>
+      }
+      @if (form.controls.quantity.hasError('required')) {
+        <mat-error>Informe a quantidade</mat-error>
+      } @else if (errorOf('quantity'); as message) {
+        <mat-error>{{ message }}</mat-error>
+      }
+    </mat-form-field>
+
+    @if (needsSupplier()) {
+      <app-supplier-picker [control]="form.controls.supplier" />
+    }
+
+    @if (needsUnitCost()) {
+      <mat-form-field appearance="outline">
+        <mat-label>Custo unitário</mat-label>
+        <span matTextPrefix>R$&nbsp;</span>
+        <input matInput name="unitCost" formControlName="unitCost" inputmode="decimal" />
+        @if (form.controls.unitCost.hasError('required')) {
+          <mat-error>Informe o custo unitário</mat-error>
+        } @else if (errorOf('unitCost'); as message) {
+          <mat-error>{{ message }}</mat-error>
+        }
+      </mat-form-field>
+    }
+
+    <mat-form-field appearance="outline">
+      <mat-label>Observação (opcional)</mat-label>
+      <textarea matInput name="notes" formControlName="notes" rows="2"></textarea>
+      @if (errorOf('notes'); as message) {
+        <mat-error>{{ message }}</mat-error>
+      }
+    </mat-form-field>
+  }
+
+  <div class="buttons">
+    <button mat-flat-button type="submit" [disabled]="sending()">Registrar</button>
+  </div>
+</form>

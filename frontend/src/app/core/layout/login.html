@@ -1,0 +1,45 @@
+<main class="page">
+  <mat-card class="card" appearance="outlined">
+    <mat-card-header>
+      <mat-card-title>StockFlow</mat-card-title>
+      <mat-card-subtitle>Entre com o seu e-mail e senha</mat-card-subtitle>
+    </mat-card-header>
+
+    <mat-card-content>
+      @if (sessionEnded) {
+        <p class="notice" role="status">Sua sessão terminou. Entre de novo para continuar.</p>
+      }
+      @if (failure(); as message) {
+        <p class="failure" role="alert">{{ message }}</p>
+      }
+
+      <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
+        <mat-form-field appearance="outline">
+          <mat-label>E-mail</mat-label>
+          <input matInput name="email" type="email" formControlName="email" autocomplete="username" />
+          @if (form.controls.email.hasError('required')) {
+            <mat-error>Informe o e-mail</mat-error>
+          } @else if (form.controls.email.hasError('email')) {
+            <mat-error>E-mail inválido</mat-error>
+          }
+        </mat-form-field>
+
+        <mat-form-field appearance="outline">
+          <mat-label>Senha</mat-label>
+          <input
+            matInput
+            name="password"
+            type="password"
+            formControlName="password"
+            autocomplete="current-password"
+          />
+          @if (form.controls.password.hasError('required')) {
+            <mat-error>Informe a senha</mat-error>
+          }
+        </mat-form-field>
+
+        <button mat-flat-button type="submit" [disabled]="sending()">Entrar</button>
+      </form>
+    </mat-card-content>
+  </mat-card>
+</main>

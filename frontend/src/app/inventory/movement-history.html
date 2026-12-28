@@ -1,0 +1,125 @@
+<header class="page-header">
+  <h1>Movimentações</h1>
+  <div class="header-actions">
+    <a mat-stroked-button routerLink="/movimentacoes/nova" [queryParams]="{ tipo: 'entrada' }">Nova entrada</a>
+    <a mat-stroked-button routerLink="/movimentacoes/nova" [queryParams]="{ tipo: 'saida' }">Nova saída</a>
+    @if (canManage()) {
+      <a mat-stroked-button routerLink="/movimentacoes/nova" [queryParams]="{ tipo: 'ajuste' }">Novo ajuste</a>
+    }
+  </div>
+</header>
+
+<div class="filters">
+  <div class="product-filter">
+    <app-product-picker [control]="productFilter" [initialId]="productId()" label="Produto (opcional)" />
+  </div>
+
+  <mat-form-field appearance="outline" subscriptSizing="dynamic">
+    <mat-label>Tipo</mat-label>
+    <mat-select name="type" [value]="type()" (selectionChange)="chooseType($event.value)">
+      <mat-option [value]="null">Todos</mat-option>
+      @for (option of types; track option) {
+        <mat-option [value]="option">{{ typeLabels[option] }}</mat-option>
+      }
+    </mat-select>
+  </mat-form-field>
+
+  <mat-form-field appearance="outline" subscriptSizing="dynamic">
+    <mat-label>Motivo</mat-label>
+    <mat-select name="reason" [value]="reason()" (selectionChange)="chooseReason($event.value)">
+      <mat-option [value]="null">Todos</mat-option>
+      @for (option of reasons(); track option) {
+        <mat-option [value]="option">{{ reasonLabels[option] }}</mat-option>
+      }
+    </mat-select>
+  </mat-form-field>
+
+  <mat-form-field appearance="outline" subscriptSizing="dynamic">
+    <mat-label>De</mat-label>
+    <input matInput type="date" name="from" [value]="from()" (change)="choosePeriod('de', $any($event.target).value)" />
+  </mat-form-field>
+
+  <mat-form-field appearance="outline" subscriptSizing="dynamic">
+    <mat-label>Até</mat-label>
+    <input matInput type="date" name="to" [value]="to()" (change)="choosePeriod('ate', $any($event.target).value)" />
+  </mat-form-field>
+
+  @if (isAdmin()) {
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
+      <mat-label>Usuário</mat-label>
+      <mat-select name="user" [value]="chosenUser()" (selectionChange)="chooseUser($event.value)">
+        <mat-option [value]="null">Todos</mat-option>
+        @for (user of users.value() ?? []; track user.id) {
+          <mat-option [value]="user.id">{{ user.name }}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+  } @else {
+    <mat-checkbox [checked]="onlyMine()" (change)="toggleOnlyMine($event.checked)">Só as minhas</mat-checkbox>
+  }
+</div>
+
+@if (movements.isLoading()) {
+  <mat-progress-bar mode="indeterminate" aria-label="Carregando movimentações" />
+}
+
+@if (failure(); as message) {
+  <div class="failure" role="alert">
+    <span>{{ message }}</span>
+    <button mat-button type="button" (click)="movements.reload()">Tentar de novo</button>
+  </div>
+} @else if (movements.hasValue()) {
+  @let result = movements.value();
+  @if (result.content.length === 0) {
+    <p class="empty">Nenhuma movimentação encontrada.</p>
+  } @else {
+    <table mat-table [dataSource]="result.content" class="table">
+      <ng-container matColumnDef="occurredAt">
+        <th mat-header-cell *matHeaderCellDef>Data</th>
+        <td mat-cell *matCellDef="let movement">
+          <a [routerLink]="['/movimentacoes', movement.id]">{{ dateTime(movement.occurredAt) }}</a>
+        </td>
+      </ng-container>
+      <ng-container matColumnDef="product">
+        <th mat-header-cell *matHeaderCellDef>Produto</th>
+        <td mat-cell *matCellDef="let movement">{{ movement.sku }} · {{ movement.productName }}</td>
+      </ng-container>
+      <ng-container matColumnDef="type">
+        <th mat-header-cell *matHeaderCellDef>Tipo</th>
+        <td mat-cell *matCellDef="let movement">{{ typeLabelOf(movement) }}</td>
+      </ng-container>
+      <ng-container matColumnDef="reason">
+        <th mat-header-cell *matHeaderCellDef>Motivo</th>
+        <td mat-cell *matCellDef="let movement">{{ reasonLabelOf(movement) }}</td>
+      </ng-container>
+      <ng-container matColumnDef="quantityDelta">
+        <th mat-header-cell *matHeaderCellDef class="number">Quantidade</th>
+        <td mat-cell *matCellDef="let movement" class="number">{{ quantity(movement.quantityDelta, true) }}</td>
+      </ng-container>
+      <ng-container matColumnDef="balanceBefore">
+        <th mat-header-cell *matHeaderCellDef class="number">Saldo anterior</th>
+        <td mat-cell *matCellDef="let movement" class="number">{{ quantity(movement.balanceBefore) }}</td>
+      </ng-container>
+      <ng-container matColumnDef="balanceAfter">
+        <th mat-header-cell *matHeaderCellDef class="number">Saldo posterior</th>
+        <td mat-cell *matCellDef="let movement" class="number">{{ quantity(movement.balanceAfter) }}</td>
+      </ng-container>
+      <ng-container matColumnDef="createdByName">
+        <th mat-header-cell *matHeaderCellDef>Registrado por</th>
+        <td mat-cell *matCellDef="let movement">{{ movement.createdByName }}</td>
+      </ng-container>
+
+      <tr mat-header-row *matHeaderRowDef="columns"></tr>
+      <tr mat-row *matRowDef="let row; columns: columns"></tr>
+    </table>
+
+    <mat-paginator
+      [length]="result.totalElements"
+      [pageIndex]="pageIndex()"
+      [pageSize]="pageSize"
+      [hidePageSize]="true"
+      (page)="changePage($event)"
+      aria-label="Páginas de movimentações"
+    />
+  }
+}

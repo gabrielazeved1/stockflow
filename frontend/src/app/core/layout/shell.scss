@@ -1,0 +1,46 @@
+:host {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.toolbar {
+  gap: 8px;
+}
+
+.brand {
+  font-weight: 500;
+}
+
+.spacer {
+  flex: 1;
+}
+
+.user {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  line-height: 1.2;
+}
+
+.user-name {
+  font: var(--mat-sys-label-large);
+}
+
+.user-role {
+  font: var(--mat-sys-label-small);
+  opacity: 0.8;
+}
+
+.container {
+  flex: 1;
+}
+
+.sidenav {
+  width: 220px;
+}
+
+.content {
+  padding: 24px;
+  max-width: 1280px;
+}

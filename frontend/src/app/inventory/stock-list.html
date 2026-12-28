@@ -1,0 +1,89 @@
+<header class="page-header">
+  <h1>Estoque</h1>
+</header>
+
+<div class="filters">
+  <form class="search" [formGroup]="searchForm" (ngSubmit)="submitSearch()">
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
+      <mat-label>Buscar por nome ou SKU</mat-label>
+      <input matInput name="q" formControlName="q" />
+      <mat-icon matSuffix>search</mat-icon>
+    </mat-form-field>
+  </form>
+  <mat-slide-toggle [checked]="lowOnly()" (change)="toggleLowOnly($event.checked)">
+    Só estoque baixo
+  </mat-slide-toggle>
+</div>
+
+@if (balances.isLoading()) {
+  <mat-progress-bar mode="indeterminate" aria-label="Carregando saldos" />
+}
+
+@if (failure(); as message) {
+  <div class="failure" role="alert">
+    <span>{{ message }}</span>
+    <button mat-button type="button" (click)="balances.reload()">Tentar de novo</button>
+  </div>
+} @else if (balances.hasValue()) {
+  @let result = balances.value();
+  @if (result.content.length === 0) {
+    <p class="empty">Nenhum produto encontrado.</p>
+  } @else {
+    <table mat-table [dataSource]="result.content" class="table">
+      <ng-container matColumnDef="sku">
+        <th mat-header-cell *matHeaderCellDef>SKU</th>
+        <td mat-cell *matCellDef="let balance">{{ balance.sku }}</td>
+      </ng-container>
+      <ng-container matColumnDef="name">
+        <th mat-header-cell *matHeaderCellDef>Produto</th>
+        <td mat-cell *matCellDef="let balance">{{ balance.name }}</td>
+      </ng-container>
+      <ng-container matColumnDef="unit">
+        <th mat-header-cell *matHeaderCellDef>Unidade</th>
+        <td mat-cell *matCellDef="let balance">{{ balance.unit }}</td>
+      </ng-container>
+      <ng-container matColumnDef="quantity">
+        <th mat-header-cell *matHeaderCellDef class="number">Saldo</th>
+        <td mat-cell *matCellDef="let balance" class="number">{{ quantity(balance, balance.quantity) }}</td>
+      </ng-container>
+      <ng-container matColumnDef="minQuantity">
+        <th mat-header-cell *matHeaderCellDef class="number">Mínimo</th>
+        <td mat-cell *matCellDef="let balance" class="number">{{ quantity(balance, balance.minQuantity) }}</td>
+      </ng-container>
+      <ng-container matColumnDef="status">
+        <th mat-header-cell *matHeaderCellDef>Situação</th>
+        <td mat-cell *matCellDef="let balance">
+          @if (!balance.active) {
+            <span class="badge inactive">Inativo</span>
+          } @else if (balance.belowMinimum) {
+            <span class="badge low">Estoque baixo</span>
+          }
+        </td>
+      </ng-container>
+      <ng-container matColumnDef="actions">
+        <th mat-header-cell *matHeaderCellDef><span class="visually-hidden">Ações</span></th>
+        <td mat-cell *matCellDef="let balance" class="actions">
+          @if (balance.active) {
+            @for (action of actions(); track action.type) {
+              <a mat-button routerLink="/movimentacoes/nova" [queryParams]="formOf(balance, action.type)">
+                {{ action.label }}
+              </a>
+            }
+          }
+        </td>
+      </ng-container>
+
+      <tr mat-header-row *matHeaderRowDef="columns"></tr>
+      <tr mat-row *matRowDef="let row; columns: columns"></tr>
+    </table>
+
+    <mat-paginator
+      [length]="result.totalElements"
+      [pageIndex]="pageIndex()"
+      [pageSize]="pageSize"
+      [hidePageSize]="true"
+      (page)="changePage($event)"
+      aria-label="Páginas de saldos"
+    />
+  }
+}

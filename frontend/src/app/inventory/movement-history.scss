@@ -1,0 +1,12 @@
+@use '../core/layout/list-page';
+
+.header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.product-filter {
+  width: 320px;
+  max-width: 100%;
+}

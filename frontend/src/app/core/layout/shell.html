@@ -1,0 +1,31 @@
+<mat-toolbar class="toolbar">
+  <button mat-icon-button type="button" aria-label="Mostrar ou esconder o menu" (click)="sidenav.toggle()">
+    <mat-icon>menu</mat-icon>
+  </button>
+  <span class="brand">StockFlow</span>
+  <span class="spacer"></span>
+  <span class="user">
+    <span class="user-name">{{ user()?.name }}</span>
+    <span class="user-role">{{ roleLabel() }}</span>
+  </span>
+  <button mat-button type="button" (click)="logout()">Sair</button>
+</mat-toolbar>
+
+<mat-sidenav-container class="container">
+  <mat-sidenav #sidenav mode="side" opened class="sidenav">
+    <nav aria-label="Menu principal">
+      <mat-nav-list>
+        @for (item of menu(); track item.url) {
+          <a mat-list-item [routerLink]="item.url" routerLinkActive #link="routerLinkActive" [activated]="link.isActive">
+            {{ item.label }}
+          </a>
+        }
+      </mat-nav-list>
+    </nav>
+  </mat-sidenav>
+  <mat-sidenav-content>
+    <main class="content">
+      <router-outlet />
+    </main>
+  </mat-sidenav-content>
+</mat-sidenav-container>

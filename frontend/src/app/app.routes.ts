@@ -1,0 +1,64 @@
+import { inject } from '@angular/core';
+import { Routes } from '@angular/router';
+import { Role } from './core/format/labels';
+import { roleCanActivate, roleCanMatch } from './core/auth/role.guard';
+import { Session } from './core/auth/session';
+import { adjustmentGuard } from './inventory/adjustment.guard';
+
+const everyone: Role[] = ['ADMIN', 'MANAGER', 'OPERATOR'];
+
+// cada tela declara em data os perfis e, se tiver, o item de menu: guarda, menu e tela inicial leem daqui
+export const routes: Routes = [
+  {
+    path: 'login',
+    loadComponent: () => import('./core/layout/login').then((m) => m.Login),
+  },
+  {
+    path: '',
+    loadComponent: () => import('./core/layout/shell').then((m) => m.Shell),
+    // sem canMatch aqui: a rota vazia casa como prefixo de qualquer endereço e o /login entraria em laço
+    canActivate: [roleCanActivate],
+    data: { roles: everyone },
+    children: [
+      { path: '', pathMatch: 'full', redirectTo: () => inject(Session).homeUrl() },
+      {
+        path: 'estoque',
+        loadComponent: () => import('./inventory/stock-list').then((m) => m.StockList),
+        canMatch: [roleCanMatch],
+        canActivate: [roleCanActivate],
+        data: { roles: everyone, menu: { label: 'Estoque', order: 2 } },
+      },
+      {
+        path: 'movimentacoes',
+        loadComponent: () => import('./inventory/movement-history').then((m) => m.MovementHistory),
+        canMatch: [roleCanMatch],
+        canActivate: [roleCanActivate],
+        data: { roles: everyone, menu: { label: 'Movimentações', order: 3 } },
+      },
+      {
+        path: 'movimentacoes/nova',
+        loadComponent: () => import('./inventory/movement-form').then((m) => m.MovementForm),
+        canMatch: [roleCanMatch],
+        canActivate: [roleCanActivate, adjustmentGuard],
+        // o tipo vem na query string, então a guarda do ajuste roda de novo quando ele muda
+        runGuardsAndResolvers: 'paramsOrQueryParamsChange',
+        data: { roles: everyone },
+      },
+      {
+        path: 'movimentacoes/:id',
+        loadComponent: () => import('./inventory/movement-detail').then((m) => m.MovementDetail),
+        canMatch: [roleCanMatch],
+        canActivate: [roleCanActivate],
+        data: { roles: everyone },
+      },
+      {
+        path: 'acesso-negado',
+        loadComponent: () => import('./core/layout/forbidden').then((m) => m.Forbidden),
+      },
+    ],
+  },
+  {
+    path: '**',
+    loadComponent: () => import('./core/layout/not-found').then((m) => m.NotFound),
+  },
+];

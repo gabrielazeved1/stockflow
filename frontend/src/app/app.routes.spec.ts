@@ -1,0 +1,87 @@
+import { TestBed } from '@angular/core/testing';
+import { provideRouter, Router } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
+import { routes } from './app.routes';
+import { canOpen, screensOf } from './core/auth/route-access';
+import { Session } from './core/auth/session';
+import { Role } from './core/format/labels';
+
+// tabela "menu por perfil" de contracts/ui-routes.md, só com as telas já registradas
+// cada tarefa que registra uma tela com menu acrescenta a sua linha aqui
+const expectedMenu: Record<Role, string[]> = {
+  ADMIN: ['Estoque', 'Movimentações'],
+  MANAGER: ['Estoque', 'Movimentações'],
+  OPERATOR: ['Estoque', 'Movimentações'],
+};
+
+function menuOf(role: Role): string[] {
+  return screensOf(routes)
+    .filter((screen) => screen.menu && canOpen(screen, role))
+    .sort((a, b) => (a.menu?.order ?? 0) - (b.menu?.order ?? 0))
+    .map((screen) => screen.menu?.label ?? '');
+}
+
+describe('app routes', () => {
+  it.each(['ADMIN', 'MANAGER', 'OPERATOR'] as const)('should give %s the menu of the contract', (role) => {
+    expect(menuOf(role)).toEqual(expectedMenu[role]);
+  });
+
+  describe('navigation', () => {
+    let harness: RouterTestingHarness;
+    let router: Router;
+    let session: Session;
+
+    beforeEach(async () => {
+      TestBed.configureTestingModule({ providers: [provideRouter(routes)] });
+      harness = await RouterTestingHarness.create();
+      router = TestBed.inject(Router);
+      session = TestBed.inject(Session);
+    });
+
+    it('should send a signed in user from the root to the home screen', async () => {
+      session.signIn('token', {
+        id: 1,
+        name: 'Ana',
+        email: 'ana@stockflow.example',
+        role: 'OPERATOR',
+        active: true,
+        createdAt: '',
+      });
+
+      await harness.navigateByUrl('/');
+
+      expect(router.url).toBe(session.homeUrl());
+    });
+
+    it('should keep an operator away from the adjustment typed in the address', async () => {
+      session.signIn('token', {
+        id: 1,
+        name: 'Ana',
+        email: 'ana@stockflow.example',
+        role: 'OPERATOR',
+        active: true,
+        createdAt: '',
+      });
+
+      await harness.navigateByUrl('/movimentacoes/nova?tipo=ajuste&produto=42');
+
+      expect(router.url).toBe('/acesso-negado');
+    });
+
+    it('should show the not found page for an unknown address', async () => {
+      session.clear();
+
+      await harness.navigateByUrl('/nao-existe');
+
+      expect(harness.routeNativeElement?.textContent).toContain('Página não encontrada');
+    });
+
+    it('should ask for the login before showing the forbidden page', async () => {
+      session.clear();
+
+      await harness.navigateByUrl('/acesso-negado');
+
+      expect(router.url).toBe('/login?retorno=%2Facesso-negado');
+    });
+  });
+});
