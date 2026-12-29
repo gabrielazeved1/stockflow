@@ -21,5 +21,6 @@ COPY nginx/security-headers.conf /etc/nginx/security-headers.conf
 COPY --from=build /app/dist/frontend/browser/ /usr/share/nginx/html/
 
 EXPOSE 8080
+# 127.0.0.1 e não localhost, que no alpine resolve primeiro para ::1, onde o nginx não escuta
 HEALTHCHECK --interval=10s --timeout=3s --start-period=10s --retries=3 \
-    CMD wget -q -O /dev/null http://localhost:8080/ || exit 1
+    CMD wget -q -O /dev/null http://127.0.0.1:8080/ || exit 1
