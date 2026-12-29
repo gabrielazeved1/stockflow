@@ -157,7 +157,7 @@ Com a mesma massa de 1 milhão de movimentações e um usuário por vez, cada te
 
 - **TDD nas regras de negócio:** o teste nasce antes do código e precisa falhar primeiro. Todo bug corrigido ganha um teste de regressão, e nenhum teste é afrouxado para passar.
 - **Decisões registradas:** cada decisão difícil de desfazer virou um ADR com contexto, alternativas e consequências, resumidos no [ARCHITECTURE.md](docs/ARCHITECTURE.md#decisões).
-- **Desenvolvimento guiado por especificação:** cada fase passou por especificar, esclarecer ambiguidades, planejar, quebrar em tarefas, analisar a consistência e só então implementar, com o Spec Kit. A especificação cita os requisitos e as regras do PRD.
+- **Desenvolvido com apoio de IA, guiado por especificação:** usei o [Spec Kit](https://github.com/github/spec-kit), o kit do GitHub para desenvolvimento guiado por especificação. Cada fase passou por especificar, esclarecer ambiguidades, planejar, quebrar em tarefas, analisar a consistência e só então implementar. As decisões de arquitetura, a revisão do código e a validação por testes foram feitas por mim. As especificações e os planos ficaram locais, e as decisões estão resumidas no [ARCHITECTURE.md](docs/ARCHITECTURE.md#decisões).
 - **Resultados publicados como medidos:** a meta do painel sob carga não foi atendida, e o README mostra o número real e a causa em vez de afrouxar a meta.
 - **Commits pequenos** em Conventional Commits, um por mudança lógica.
 - **Nenhum segredo no repositório:** a API não sobe sem o segredo do JWT, o compose recusa subir sem o `.env`, e os testes geram segredos a cada rodada.
