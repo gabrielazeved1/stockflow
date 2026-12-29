@@ -2,13 +2,37 @@
 
 ## Visão geral
 
-Aplicação web com frontend Angular consumindo uma API REST em Spring Boot, que persiste em PostgreSQL. O frontend nunca acessa o banco.
+Aplicação web em Angular que consome uma API REST em Spring Boot, que persiste em PostgreSQL. A aplicação web nunca acessa o banco. A stack inteira sobe com `docker compose up --build`, em três contêineres:
 
 ```mermaid
 flowchart LR
-    web[Angular SPA] -->|HTTPS + JWT| api[API Spring Boot]
-    api -->|JDBC| db[(PostgreSQL)]
+    browser([Navegador]) -->|"http://localhost:8080"| web
+    subgraph rede_web [rede web]
+        web["web: nginx<br/>arquivos do Angular<br/>proxy de /api"]
+        api["api: Spring Boot"]
+    end
+    subgraph rede_data [rede data, sem saída para fora]
+        db[("db: PostgreSQL")]
+    end
+    web -->|"/api, /swagger-ui"| api
+    api -->|JDBC| db
 ```
+
+**Por que uma origem só.** O navegador fala só com o nginx, que serve a aplicação e repassa `/api` para a API. Para o navegador, aplicação e API estão no mesmo endereço. Isso permite que o cookie de renovação seja `SameSite=Strict` e que a API não tenha CORS nenhum, o que recusa qualquer outra origem. Em desenvolvimento o `ng serve` faz o mesmo papel do nginx.
+
+## Práticas de arquitetura
+
+Resumo das práticas, detalhadas nas seções seguintes:
+
+- **Monólito modular verificado por teste.** Um artefato só, dividido por domínio. Cada módulo expõe uma API pública no pacote raiz e esconde o resto em `internal/`. O Spring Modulith reprova o build em caso de acesso indevido ou ciclo.
+- **Consistência pelo banco.** Saldo e movimentação mudam na mesma transação. Entrada e saída usam um `UPDATE` condicional atômico, o ajuste usa `SELECT ... FOR UPDATE`, e restrições `CHECK` são a última barreira.
+- **Registros imutáveis.** Movimentações e auditoria nunca mudam: triggers recusam `UPDATE`, `DELETE` e `TRUNCATE`. Correção é uma nova movimentação.
+- **Idempotência nas escritas que mexem em estoque**, com chave por intenção do usuário, hash do corpo e advisory lock.
+- **Lock otimista nos cadastros.** Duas edições simultâneas nunca se sobrescrevem em silêncio: a segunda recebe `409`.
+- **Erros padronizados** em Problem Details (RFC 9457), com um `type` estável por problema.
+- **Esquema versionado** só por Flyway. O Hibernate apenas valida.
+- **Segurança em camadas.** Token curto em memória, renovação rotativa com detecção de reutilização, perfil relido do banco a cada requisição e autorização sempre no backend.
+- **Contêineres endurecidos.** Sem root, sistema de arquivos só de leitura, segredos fora do Git e só a porta da aplicação publicada.
 
 ## Monólito modular
 
@@ -41,7 +65,7 @@ flowchart TD
 
 Quando um módulo precisa de algo de quem depende dele, a dependência é invertida. O cadastro de produto publica o evento síncrono `ProductCreated`, e o `inventory` cria o saldo zero na mesma transação. Para desativar um produto, o `catalog` consulta a interface `ProductDeactivationGuard`, que ele mesmo define e o `inventory` implementa. Assim o `catalog` nunca importa o `inventory`.
 
-O `inventory` consulta o fornecedor pela interface `SupplierCatalog` do módulo `supplier`, no mesmo desenho do `ProductCatalog`. O `audit` depende só de `shared` e de `identity.CurrentUser`: quem altera um cadastro publica um único `AuditEvent` genérico (`shared`) e o `audit` o grava, sem importar nenhum cadastro ([ADR-0011](adr/0011-evento-de-auditoria-generico.md)).
+O `inventory` consulta o fornecedor pela interface `SupplierCatalog` do módulo `supplier`, no mesmo desenho do `ProductCatalog`. O `audit` depende só de `shared` e de `identity.CurrentUser`: quem altera um cadastro publica um único `AuditEvent` genérico (`shared`) e o `audit` o grava, sem importar nenhum cadastro.
 
 **Por que não microserviços?** Saldo e movimentação precisam mudar na mesma transação. Separá-los exigiria transações distribuídas para um sistema de uma única loja.
 
@@ -193,9 +217,121 @@ O k6 roda 4 cenários em paralelo, somando 20 usuários virtuais: consultas (9),
 
 Todas as respostas de erro seguem a **RFC 9457 (Problem Details)**, com um `type` estável por problema, por exemplo `/problems/insufficient-stock`. Assim o frontend reage ao tipo do erro, não ao texto da mensagem.
 
+## Aplicação web
+
+Angular 22 sem zone.js, com componentes *standalone*, *signals*, TypeScript estrito e Angular Material. As pastas espelham os módulos do backend (`inventory`, `catalog`, `suppliers`, `dashboard`, `users`, `audit`). Um `core` reúne sessão, interceptor, guardas, erros, formatação e listas. Cada área é carregada sob demanda.
+
+### Sessão
+
+- **Token só em memória.** O access token nunca vai para `localStorage` nem `sessionStorage`, porque qualquer script injetado o leria.
+- **Restauração ao abrir.** A aplicação chama `POST /auth/refresh` antes de desenhar a primeira tela. O cookie de renovação, que o JavaScript não lê, devolve um token novo, e recarregar a página não pede senha.
+- **Cookie de sessão do navegador.** O cookie não tem `Max-Age`, então fechar o navegador encerra a sessão, o que importa num computador compartilhado da loja. A validade de 7 dias continua valendo no servidor.
+- **Uma renovação por vez, também entre abas.** Num `401`, o interceptor faz uma única renovação compartilhada por todas as requisições que falharam juntas. Depois repete cada uma com os mesmos cabeçalhos, inclusive o `Idempotency-Key`. A renovação roda sob uma trava entre abas (Web Locks API). Sem ela, duas abas renovando com o mesmo cookie disparariam a detecção de reutilização e derrubariam todas as sessões do usuário.
+- **Saída em todas as abas.** O logout avisa as outras abas por `BroadcastChannel`, e todas voltam ao login.
+- **Falha de rede não desloga.** Só uma recusa definitiva do servidor encerra a sessão. Sem rede ou com erro `5xx`, a sessão continua, porque o cookie pode ainda valer.
+- **Perfil relido após `403`.** Se o perfil mudou, o menu e as guardas passam a refletir o atual.
+
+### Perfis e rotas
+
+Cada rota declara os perfis que a acessam e o seu lugar no menu. A mesma declaração monta o menu, protege a rota e escolhe a tela inicial de cada perfil: o operador entra no Estoque, e gerente e admin no Dashboard. Esconder telas é só conveniência, porque a autorização real é do backend. Quem digita o endereço de uma tela proibida vê "Acesso negado".
+
+### Movimentação e idempotência
+
+A chave de idempotência (UUID) nasce com a **intenção** do usuário de registrar uma movimentação, e não com o formulário ou com o clique:
+
+| Situação | O que acontece com a chave |
+| -------- | -------------------------- |
+| Sem resposta, tempo esgotado ou `5xx` (o servidor pode ter gravado) | É reaproveitada no reenvio, se o conteúdo não mudou |
+| O usuário muda um campo depois de uma resposta desconhecida | Uma chave nova é gerada, porque é outra operação |
+| Resposta definitiva (sucesso ou recusa) | Descartada. A próxima movimentação usa outra chave |
+
+Assim, o reenvio depois de a rede cair não duplica a saída, e duas vendas iguais seguidas continuam sendo duas movimentações. Os dois casos são provados no teste de ponta a ponta.
+
+### Números e datas
+
+- **Entrada como no Brasil.** Quantidades e valores são digitados como `1.234,5` e convertidos para a forma canônica (`1234.5`) antes do envio. O limite é de 11 dígitos inteiros e 3 casas na quantidade ou 4 no dinheiro. Isso soma 15 dígitos, o máximo que o `number` do JavaScript guarda sem perda.
+- **Sem erro de ponto flutuante na prévia do ajuste.** A diferença entre a contagem e o saldo é calculada em milésimos inteiros (`BigInt`).
+- **Exibição** com `Intl.NumberFormat` em pt-BR, com as casas que o valor tiver: até 3 na quantidade e até 4 no dinheiro, nunca menos de 2. Um teste com a massa de referência confere números da tela contra o JSON da API, sem casa perdida.
+- **Datas.** A API trabalha em UTC, e a tela mostra o horário de São Paulo. O filtro "de/até" por dia vira o período semiaberto em UTC que a API espera: o último dia escolhido vira o início do dia seguinte.
+
+### Erros e listas
+
+- O erro da API é tratado pelo `type` do Problem Details, e não pelo texto. Erros de validação caem no campo certo do formulário, e um SKU, CNPJ ou e-mail repetido aparece no próprio campo. A edição concorrente (`409`) oferece recarregar os dados atuais, e uma regra violada (`422`) mostra a mensagem do servidor.
+- Filtros e página das listas ficam na URL. Dá para compartilhar o endereço, e o botão voltar do navegador restaura a lista.
+
+### Acessibilidade
+
+Há um atalho "Pular para o conteúdo" no início da página. Na troca de tela o foco vai para o título, e a aba do navegador ganha o nome da tela. O indicador de foco é reforçado para quem navega pelo teclado, as tabelas têm nome e a lista vazia é anunciada aos leitores de tela. Quatro fluxos de ponta a ponta são feitos só com o teclado.
+
+### O que a API ganhou para a aplicação
+
+Só campos de leitura, sem regra de negócio nova:
+- `active` no saldo;
+- nome do produto e do autor nas últimas movimentações do painel;
+- nome do autor na auditoria, lido na hora da consulta, para mostrar o nome atual.
+
+Além disso, o cookie de renovação deixou de ter `Max-Age`.
+
+## Execução em contêineres
+
+| Prática | Como foi aplicada |
+| ------- | ----------------- |
+| Imagem final só com o necessário | Construção em estágios: JDK e Maven, ou Node, só no estágio de construção. A imagem final leva a JRE, ou o nginx com os arquivos estáticos |
+| Cache de camadas | Dependências numa camada própria, antes do código. O jar do Spring Boot é extraído em camadas, e mudar o código troca só a camada da aplicação, de cerca de 240 kB |
+| Sem root | API com usuário próprio (uid 10001), web com `nginx-unprivileged`, PostgreSQL com o usuário `postgres` |
+| Superfície mínima | API e web com sistema de arquivos só de leitura (só `/tmp` grava), sem nenhuma *capability* do Linux e com `no-new-privileges` |
+| Rede | O banco fica numa rede interna sem saída para fora, que só a API alcança. Só a web é publicada, e só em `127.0.0.1` |
+| Saúde e ordem de subida | Verificação de saúde em cada serviço. A API só sobe com o banco saudável, e a web só com a API saudável |
+| Segredos | Lidos de um `.env` fora do Git (há um `.env.example` de modelo). O compose recusa subir sem eles, e nenhum segredo vai para a imagem |
+| Memória | Limite por serviço (512, 768 e 64 MB), e o heap da JVM é uma fração do limite do contêiner |
+| Repetibilidade | Imagens base Alpine com a versão fixada na tag |
+| Cabeçalhos HTTP | `Content-Security-Policy` com scripts só da própria origem, `nosniff`, `Referrer-Policy` e `frame-ancestors 'none'`. Cache de um ano para arquivos com hash no nome e `no-cache` no `index.html`. Compressão gzip |
+| Proxy | Repassa os cabeçalhos `X-Forwarded-*`, e a API os honra, para o Swagger anunciar o endereço público |
+| Testes | Ficam fora do `docker build`, porque o Testcontainers precisa do Docker do host. O CI roda os testes e constrói as duas imagens a cada mudança |
+
+O `backend/compose.yaml` continua existindo só para o banco de desenvolvimento, que o Spring Boot sobe sozinho no `./mvnw spring-boot:run`.
+
+**Limite conhecido.** O cookie de renovação é `Secure`. O navegador o aceita em `http://localhost`, mas noutro endereço sem HTTPS a sessão não renova. Expor a stack fora da máquina pede HTTPS na frente do nginx.
+
+## Decisões
+
+As decisões técnicas foram registradas como ADRs locais durante o desenvolvimento. O resumo de cada uma:
+
+| # | Decisão | Problema | Escolha | Alternativa descartada |
+| - | ------- | -------- | ------- | ---------------------- |
+| 1 | Monólito modular | Saldo e movimentação precisam mudar juntos, num sistema de uma loja | Um artefato com módulos por domínio, fronteiras verificadas pelo Spring Modulith | Microserviços, que exigiriam transação distribuída. Camadas técnicas, que espalham o domínio. Módulos Maven, que pesam o build cedo demais |
+| 2 | Concorrência no saldo | Duas saídas simultâneas não podem vender a mesma unidade | `UPDATE` condicional atômico na entrada e na saída, `FOR UPDATE` no ajuste, `CHECK` no banco | Validar em Java (perda de atualização), lock otimista (falhas sob disputa), `SERIALIZABLE` (custo em tudo) |
+| 3 | Idempotência | Duplo clique ou nova tentativa de rede duplicariam a movimentação | `Idempotency-Key` obrigatória, hash do corpo, advisory lock e `UNIQUE (usuário, chave)` | Deduplicar por conteúdo, que funde vendas iguais legítimas. Só desabilitar o botão, que não cobre a rede |
+| 4 | Autenticação | Usuário desativado não pode continuar operando, e o token não pode ficar exposto a XSS | Access token JWT de 15 min em memória, refresh opaco rotativo em cookie `HttpOnly`, perfil relido do banco | JWT com perfil dentro, sessão HTTP com CSRF, token em `localStorage`, provedor externo |
+| 5 | Ajuste por contagem | O saldo pode mudar entre a consulta e o envio de um ajuste | O usuário informa a quantidade contada, e o servidor calcula a diferença sob `FOR UPDATE` | Ajuste por variação, que transfere a conta e a corrida ao usuário |
+| 6 | Auditoria | Saber quem mudou o quê nos cadastros, sem perder registro | Registro na mesma transação, só com os campos alterados, imutável | Hibernate Envers (estado completo, sem intenção), triggers (sem o usuário da aplicação), eventos assíncronos (só eventualmente consistente) |
+| 7 | Quantidades e dinheiro | Produtos a granel e custos unitários fracionários | `NUMERIC(14,3)` e `NUMERIC(19,4)`, `BigDecimal` com `compareTo`, unidade que sabe se aceita fração | Só inteiros, menor unidade inteira, centavos em `long`, biblioteca Money |
+| 8 | Valor do estoque | Valorizar o estoque sem abrir o escopo do custo médio | Saldo × preço de custo do cadastro, rotulado como estimativa. A compra grava o custo unitário para o futuro | Custo médio ponderado já na v1, atualizar o custo pela última compra |
+| 9 | Padrão de erros | O frontend precisa reagir ao tipo de erro, não ao texto | Problem Details (RFC 9457) com `type` estável por problema | Formato próprio, só o status HTTP |
+| 10 | Persistência | Convenções coerentes de chave, data, exclusão e esquema | `BIGINT` identity, `timestamptz` em UTC, sem exclusão física, Flyway e `ddl-auto=validate` | UUID como chave, `ddl-auto=update`, soft delete com `deleted_at` |
+| 11 | Evento de auditoria | Auditar sem que `audit` dependa de cada cadastro | Um único `AuditEvent` genérico em `shared`, autor lido do contexto de segurança | Um evento por cadastro, autor dentro do evento, eventos de entidade do JPA |
+| 12 | Desempenho sob carga | O painel passou de 1 s no p95 com 20 usuários e 1 milhão de movimentações | Índice de cobertura (V11) e publicação honesta do resultado, com a causa medida | Afrouxar a meta ou a carga, tabela de agregados que aumentaria a contenção nas escritas |
+| 13 | Aplicação web | Sessão segura que sobrevive ao recarregamento, várias abas, reenvio sem duplicar | Angular com Material, mesma origem, cookie de sessão, renovação com trava entre abas, chave por intenção | Token em `sessionStorage`, origens separadas com CORS, NgRx, cliente gerado do OpenAPI, Cypress |
+| 14 | Contêineres | Subir tudo com um comando, sem Java ou Node instalados e sem segredo versionado | Compose com nginx como proxy de mesma origem, imagens em estágios, sem root, `.env` fora do Git | Spring servindo a web, Buildpacks, Jib, imagens distroless, testes dentro do `docker build` |
+
 ## Testes
 
-- Integração com **PostgreSQL real via Testcontainers**, nunca banco em memória, porque a semântica de locks importa.
-- Cenários de concorrência que disparam requisições simultâneas e verificam saldo final, histórico, sessões, o número de administradores ativos, a árvore de categorias, o CNPJ único e a edição com a mesma versão e a leitura coerente do painel durante escritas (CT-01 a CT-15).
-- Prova inversa dos locks: cada trava foi removida temporariamente para confirmar que o teste de concorrência correspondente falha.
-- Teste de arquitetura do Spring Modulith no CI.
+A estratégia segue a pirâmide: muitos testes rápidos de regra, testes de integração contra o banco real e poucos fluxos de ponta a ponta.
+
+| Camada | Ferramenta | O que prova |
+| ------ | ---------- | ----------- |
+| Regra de negócio | JUnit 6, escrito antes do código (TDD) | Validações, cálculos e transições de estado |
+| Integração e API | Spring Boot Test, MockMvc e **PostgreSQL real via Testcontainers** | Cada endpoint no caminho feliz, validação (`400`), autorização por perfil (`401`/`403`) e regra violada (`409`/`422`) |
+| Concorrência | `ExecutorService` com `CountDownLatch` disparando requisições ao mesmo tempo | CT-01 a CT-15: saldo final, número de movimentações, cadeia de saldo anterior e posterior, sessões, último admin, árvore de categorias, CNPJ único, edição com a mesma versão, painel coerente durante escritas |
+| Contrato | Testes sobre a matriz de permissões e o OpenAPI | Todo endpoint tem linha na matriz do PRD e documentação coerente, com perfis e respostas de erro |
+| Arquitetura | Spring Modulith | Nenhum módulo usa o `internal/` de outro, e não há ciclos |
+| Carga | k6 com 20 usuários e massa de 1 milhão de movimentações | Metas de tempo de resposta e 8 invariantes do banco conferidos por SQL depois da carga |
+| Aplicação web | Vitest com respostas HTTP simuladas | Componentes, sessão, interceptor, intenção de idempotência, formatação e guardas |
+| Ponta a ponta | Playwright (Chromium) contra API e banco descartáveis | Fluxos de cada perfil, duas abas, rede cortada, edição concorrente e fluxos só com o teclado. A mesma suíte roda contra o `ng serve` e contra as imagens do compose, pelo nginx |
+
+Algumas regras valem para todas as camadas:
+
+- **Banco real, nunca em memória**, porque a semântica de locks do PostgreSQL é justamente o que se testa.
+- **Prova inversa dos locks.** Cada trava foi removida temporariamente para confirmar que o teste de concorrência correspondente falha.
+- **Todo bug corrigido ganha um teste de regressão**, e nenhum teste é afrouxado para passar.
+- **CI** com três workflows: `./mvnw verify` no backend, `ng test` e `ng build` no frontend, e a construção das duas imagens Docker.
