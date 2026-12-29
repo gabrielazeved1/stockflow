@@ -6,23 +6,23 @@ Sistema de gestão de estoque para varejo, com rastreabilidade de movimentaçõe
 
 Uma loja registra entradas, saídas e ajustes de estoque, e cada movimentação guarda quem fez, quando, o saldo anterior e o posterior. Três perfis usam o sistema:
 
-| Perfil | O que faz |
-| ------ | --------- |
-| Operador | Consulta o estoque e registra entradas e saídas. Entra direto na tela de Estoque |
-| Gerente | Tudo do operador, mais ajustes por contagem, produtos, categorias, fornecedores e o painel de indicadores |
-| Administrador | Tudo do gerente, mais usuários e a consulta da auditoria |
+| Perfil        | O que faz                                                                                                 |
+| ------------- | --------------------------------------------------------------------------------------------------------- |
+| Operador      | Consulta o estoque e registra entradas e saídas. Entra direto na tela de Estoque                          |
+| Gerente       | Tudo do operador, mais ajustes por contagem, produtos, categorias, fornecedores e o painel de indicadores |
+| Administrador | Tudo do gerente, mais usuários e a consulta da auditoria                                                  |
 
 Produtos podem ser vendidos por unidade ou a granel (quilo, litro, metro, com até 3 casas). Os valores têm até 4 casas, para custos unitários fracionários.
 
 ## Stack
 
-| Camada | Tecnologia |
-| ------ | ---------- |
-| Backend | Java 21, Spring Boot 4.2, Spring Security, Spring Data JPA, Spring Modulith |
-| Banco de dados | PostgreSQL 18, Flyway |
-| Frontend | Angular 22 (sem zone.js, com *signals*), TypeScript estrito, Angular Material |
-| Testes | JUnit 6, Testcontainers, Vitest, Playwright, k6 |
-| Infraestrutura | Docker Compose, nginx, GitHub Actions |
+| Camada         | Tecnologia                                                                    |
+| -------------- | ----------------------------------------------------------------------------- |
+| Backend        | Java 21, Spring Boot 4.2, Spring Security, Spring Data JPA, Spring Modulith   |
+| Banco de dados | PostgreSQL 18, Flyway                                                         |
+| Frontend       | Angular 22 (sem zone.js, com _signals_), TypeScript estrito, Angular Material |
+| Testes         | JUnit 6, Testcontainers, Vitest, Playwright, k6                               |
+| Infraestrutura | Docker Compose, nginx, GitHub Actions                                         |
 
 ## Destaques técnicos
 
@@ -84,16 +84,26 @@ npx ng serve
 
 ## Testes
 
-| Tipo | O que cobre | Como rodar | Números |
-| ---- | ----------- | ---------- | ------- |
-| Unitários e de integração do backend | Regras de negócio (TDD) e cada endpoint contra **PostgreSQL real via Testcontainers**: caminho feliz, validação (`400`), autorização por perfil (`401`/`403`) e regra violada (`409`/`422`) | `cd backend && ./mvnw verify` | 1004 testes, 0 falhas |
-| Concorrência | CT-01 a CT-15: requisições disparadas ao mesmo tempo, conferindo saldo final, número de movimentações, cadeia de saldos, sessões, último admin, categorias, CNPJ único, edição simultânea e painel coerente | parte do `verify` | 15 cenários em 107 testes. Cada lock foi removido temporariamente para provar que o teste correspondente falha |
-| Contrato | Matriz de permissões do PRD por endpoint e por perfil, e documentação OpenAPI completa em toda operação | parte do `verify` | Endpoint novo sem linha na matriz ou sem documentação reprova o build |
-| Modularidade | Spring Modulith: nenhum módulo usa o `internal/` de outro, sem ciclos | parte do `verify` | 7 módulos |
-| Carga | k6 com 20 usuários virtuais sobre 1 milhão de movimentações, mais 8 verificações de integridade do banco | `backend/perf/run.sh` | Ver [Desempenho](#desempenho) |
-| Aplicação web | Vitest com respostas HTTP simuladas: telas, sessão, interceptor, intenção de idempotência, formatação, guardas e acessibilidade | `cd frontend && npx ng test --watch=false` | 382 testes em 42 arquivos |
-| Ponta a ponta | Playwright (Chromium) contra API e banco descartáveis: fluxos de cada perfil, duas abas, rede cortada, edição concorrente e quatro fluxos só com o teclado | `cd frontend && e2e/run.sh` | 31 cenários, cerca de 1 minuto |
-| Ponta a ponta nas imagens | A mesma suíte contra a stack do compose, pelo nginx, mais cabeçalhos de segurança e de cache, rota funda e contêineres sem root | `cd frontend && e2e/run.sh --compose` | 31 cenários, cerca de 1 min 30 s com a subida |
+| Tipo                                 | O que cobre                                                                                                                                                                                                 | Como rodar                                 | Números                                                                                                        |
+| ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ | -------------------------------------------------------------------------------------------------------------- |
+| Unitários e de integração do backend | Regras de negócio (TDD) e cada endpoint contra **PostgreSQL real via Testcontainers**: caminho feliz, validação (`400`), autorização por perfil (`401`/`403`) e regra violada (`409`/`422`)                 | `cd backend && ./mvnw verify`              | 1004 testes, 0 falhas                                                                                          |
+| Concorrência                         | CT-01 a CT-15: requisições disparadas ao mesmo tempo, conferindo saldo final, número de movimentações, cadeia de saldos, sessões, último admin, categorias, CNPJ único, edição simultânea e painel coerente | parte do `verify`                          | 15 cenários em 107 testes. Cada lock foi removido temporariamente para provar que o teste correspondente falha |
+| Contrato                             | Matriz de permissões do PRD por endpoint e por perfil, e documentação OpenAPI completa em toda operação                                                                                                     | parte do `verify`                          | Endpoint novo sem linha na matriz ou sem documentação reprova o build                                          |
+| Modularidade                         | Spring Modulith: nenhum módulo usa o `internal/` de outro, sem ciclos                                                                                                                                       | parte do `verify`                          | 7 módulos                                                                                                      |
+| Carga                                | k6 com 20 usuários virtuais sobre 1 milhão de movimentações, mais 8 verificações de integridade do banco                                                                                                    | `backend/perf/run.sh`                      | Ver [Desempenho](#desempenho)                                                                                  |
+| Aplicação web                        | Vitest com respostas HTTP simuladas: telas, sessão, interceptor, intenção de idempotência, formatação, guardas e acessibilidade                                                                             | `cd frontend && npx ng test --watch=false` | 382 testes em 42 arquivos                                                                                      |
+| Ponta a ponta                        | Playwright (Chromium) contra API e banco descartáveis: fluxos de cada perfil, duas abas, rede cortada, edição concorrente e quatro fluxos só com o teclado                                                  | `cd frontend && e2e/run.sh`                | 31 cenários, cerca de 1 minuto                                                                                 |
+| Ponta a ponta nas imagens            | A mesma suíte contra a stack do compose, pelo nginx, mais cabeçalhos de segurança e de cache, rota funda e contêineres sem root                                                                             | `cd frontend && e2e/run.sh --compose`      | 31 cenários, cerca de 1 min 30 s com a subida                                                                  |
+
+**Total: 1.417 testes automatizados**, todos verdes:
+
+| Suíte                                                                        | Testes |
+| ---------------------------------------------------------------------------- | ------ |
+| Backend (`./mvnw verify`), dos quais 107 de concorrência e 2 de modularidade | 1.004  |
+| Aplicação web (Vitest)                                                       | 382    |
+| Ponta a ponta (Playwright)                                                   | 31     |
+
+A soma não conta duas vezes a suíte de ponta a ponta, que roda também contra as imagens do compose. Também ficam fora o teste de carga com k6 e a medição das telas, porque são medições, e não testes de passa ou falha.
 
 Os scripts de ponta a ponta sobem tudo num ambiente descartável, com segredos gerados a cada rodada, e derrubam tudo no fim.
 
@@ -103,12 +113,12 @@ O CI tem três workflows: `./mvnw verify` no backend, testes e build da aplicaç
 
 Medição com 1 milhão de movimentações, 20 mil produtos, 200 categorias, 500 fornecedores e 50 usuários, com 20 usuários virtuais por 3 minutos (4 de saída concorrente sobre 5 produtos com 200 unidades cada). Três rodadas seguidas no mesmo banco, em 28/12/2026. A coluna do p95 traz as três rodadas e a situação usa a **pior** delas.
 
-| Grupo | Meta p95 | p95 por rodada | Pior | Erros | Vazão (req/s) | Situação |
-| ----- | -------- | -------------- | ---- | ----- | ------------- | -------- |
-| Consultas (listagens, busca, saldo) | 500 ms | 440, 367 e 491 ms | 491 ms | 0% | 22 a 26 | atendida |
-| Escritas (cadastro e entradas) | 800 ms | 185, 167 e 243 ms | 243 ms | 0% | 23 a 29 | atendida |
-| Painel | 1000 ms | 1194, 1181 e 1564 ms | 1564 ms | 0% | 2,3 a 3 | **não atendida** |
-| Saídas concorrentes | sem meta | 213, 201 e 277 ms | 277 ms | 0% | 12 a 14 | só publicado |
+| Grupo                               | Meta p95 | p95 por rodada       | Pior    | Erros | Vazão (req/s) | Situação         |
+| ----------------------------------- | -------- | -------------------- | ------- | ----- | ------------- | ---------------- |
+| Consultas (listagens, busca, saldo) | 500 ms   | 440, 367 e 491 ms    | 491 ms  | 0%    | 22 a 26       | atendida         |
+| Escritas (cadastro e entradas)      | 800 ms   | 185, 167 e 243 ms    | 243 ms  | 0%    | 23 a 29       | atendida         |
+| Painel                              | 1000 ms  | 1194, 1181 e 1564 ms | 1564 ms | 0%    | 2,3 a 3       | **não atendida** |
+| Saídas concorrentes                 | sem meta | 213, 201 e 277 ms    | 277 ms  | 0%    | 12 a 14       | só publicado     |
 
 Saídas concorrentes: 356, 329 e 336 saídas registradas e 2401, 2568 e 2165 recusadas por saldo insuficiente (`422`). Os 5 produtos terminaram com saldo 0, nunca negativo, o número de movimentações no banco igualou o de respostas `201` em cada rodada, e as 8 verificações de integridade (saldo, cadeia de saldos, regras de fornecedor, hierarquia, CNPJ e unicidade) deram zero violações. Nenhuma resposta `5xx`.
 
@@ -195,4 +205,3 @@ Com a mesma massa de 1 milhão de movimentações e um usuário por vez, cada te
   - `compose.yaml` na raiz com PostgreSQL, API e aplicação web atrás do nginx, numa origem só
   - Imagens em estágios, sem root, com sistema de arquivos só de leitura e verificação de saúde
   - Suíte de ponta a ponta verde contra as imagens, e construção das imagens no CI
-- [ ] Deploy de demonstração com HTTPS
