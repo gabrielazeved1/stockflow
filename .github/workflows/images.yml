@@ -1,0 +1,63 @@
+name: images
+
+# constrói as imagens sem publicar, para um dockerfile ou compose quebrado aparecer no pr (adr-0014)
+on:
+  push:
+    paths:
+      - 'backend/**'
+      - 'frontend/**'
+      - 'compose.yaml'
+      - '.github/workflows/images.yml'
+  pull_request:
+    paths:
+      - 'backend/**'
+      - 'frontend/**'
+      - 'compose.yaml'
+      - '.github/workflows/images.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: images-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compose:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      # valores falsos só para validar o arquivo, o compose recusa variável obrigatória vazia
+      - name: valida o compose.yaml
+        env:
+          STOCKFLOW_DB_PASSWORD: ci
+          STOCKFLOW_JWT_SECRET: ci
+          STOCKFLOW_ADMIN_EMAIL: ci@stockflow.local
+          STOCKFLOW_ADMIN_PASSWORD: ci
+        run: docker compose --env-file /dev/null config --quiet
+
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: stockflow-api
+            context: backend
+          - image: stockflow-web
+            context: frontend
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: docker/setup-buildx-action@v4
+
+      - name: constrói ${{ matrix.image }}
+        uses: docker/build-push-action@v7
+        with:
+          context: ${{ matrix.context }}
+          tags: ${{ matrix.image }}:ci
+          push: false
+          # o cache do github actions reaproveita a camada das dependências entre execuções
+          cache-from: type=gha,scope=${{ matrix.image }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.image }}
