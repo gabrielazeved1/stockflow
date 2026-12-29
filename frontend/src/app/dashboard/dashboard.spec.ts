@@ -226,6 +226,53 @@ describe('DashboardPage', () => {
     expect(count).toContain('reduções 12,5');
   });
 
+  it('should count the movements of the period and split them by type', async () => {
+    await open();
+
+    const movements = section('Movimentações no período').textContent ?? '';
+    expect(movements).toContain('229');
+    expect(movements).toContain('10 entradas · 214 saídas · 5 ajustes');
+  });
+
+  it('should highlight the products below the minimum only when there is any', async () => {
+    await open();
+
+    expect(section('Abaixo do mínimo').textContent).toContain('37');
+    expect(section('Abaixo do mínimo').classList).toContain('alert');
+  });
+
+  it('should not highlight the products below the minimum when there is none', async () => {
+    await open('/dashboard', { ...dashboard, lowStock: { total: 0, items: [] } });
+
+    expect(section('Abaixo do mínimo').classList).not.toContain('alert');
+    expect(section('Estoque baixo').textContent).toContain('Nenhum produto abaixo do mínimo');
+  });
+
+  it('should show the latest movements in a table with the type and the signed quantity highlighted', async () => {
+    await open();
+
+    const table = section('Últimas movimentações').querySelector('table');
+    expect(table?.getAttribute('aria-label')).toBe('Últimas movimentações');
+    const row = table?.querySelector('tbody tr');
+    expect(row?.querySelector('.type')?.textContent?.trim()).toBe('Saída');
+    expect(row?.querySelector('.type')?.classList).toContain('outbound');
+    expect(row?.querySelector('.delta')?.classList).toContain('negative');
+    expect(row?.querySelector('a')?.getAttribute('href')).toBe('/movimentacoes/1001');
+  });
+
+  it('should size the ranking bars against the most moved product', async () => {
+    await open();
+
+    const bars = Array.from(section('Mais movimentados').querySelectorAll<HTMLElement>('.bar'), (bar) => bar.style.width);
+    expect(bars).toEqual(['100%', '50%']);
+  });
+
+  it('should show how much of the minimum the low stock still covers', async () => {
+    await open();
+
+    expect(section('Estoque baixo').querySelector<HTMLElement>('.meter > span')?.style.width).toBe('50%');
+  });
+
   it('should show zeros and say there was no movement in an empty period', async () => {
     await open('/dashboard', empty);
 
