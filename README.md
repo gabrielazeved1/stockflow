@@ -2,15 +2,27 @@
 
 Sistema de gestão de estoque para varejo, com rastreabilidade de movimentações, controle de acesso por perfil e consistência sob operações concorrentes.
 
+## O que faz
+
+Uma loja registra entradas, saídas e ajustes de estoque, e cada movimentação guarda quem fez, quando, o saldo anterior e o posterior. Três perfis usam o sistema:
+
+| Perfil | O que faz |
+| ------ | --------- |
+| Operador | Consulta o estoque e registra entradas e saídas. Entra direto na tela de Estoque |
+| Gerente | Tudo do operador, mais ajustes por contagem, produtos, categorias, fornecedores e o painel de indicadores |
+| Administrador | Tudo do gerente, mais usuários e a consulta da auditoria |
+
+Produtos podem ser vendidos por unidade ou a granel (quilo, litro, metro, com até 3 casas). Os valores têm até 4 casas, para custos unitários fracionários.
+
 ## Stack
 
 | Camada | Tecnologia |
 | ------ | ---------- |
 | Backend | Java 21, Spring Boot 4.2, Spring Security, Spring Data JPA, Spring Modulith |
 | Banco de dados | PostgreSQL 18, Flyway |
-| Frontend | Angular, TypeScript |
-| Testes | JUnit, Testcontainers |
-| Infraestrutura | Docker Compose, GitHub Actions |
+| Frontend | Angular 22 (sem zone.js, com *signals*), TypeScript estrito, Angular Material |
+| Testes | JUnit 6, Testcontainers, Vitest, Playwright, k6 |
+| Infraestrutura | Docker Compose, nginx, GitHub Actions |
 
 ## Destaques técnicos
 
@@ -24,25 +36,68 @@ Sistema de gestão de estoque para varejo, com rastreabilidade de movimentaçõe
 - **Painel com leitura coerente:** os indicadores saem de um único instantâneo do banco, então saldo e movimentações nunca discordam entre si, mesmo com escritas simultâneas (CT-15).
 - **API documentada por teste:** cada operação tem resumo, perfis permitidos, exemplos e respostas de erro, e um teste reprova endpoint novo sem documentação.
 - **Monólito modular** com fronteiras verificadas por teste.
+- **Sessão segura no navegador:** o token de acesso fica só em memória, recarregar a página não pede senha, várias abas renovam a sessão sem se atropelar e sair numa aba sai de todas.
+- **Reenvio sem duplicar na tela:** se a rede cair depois de o servidor gravar, o reenvio pelo botão não duplica a saída, e duas vendas iguais seguidas continuam sendo duas.
+- **Acessível pelo teclado:** atalho para o conteúdo, foco visível e fluxos completos testados sem mouse.
+- **Stack em contêineres endurecidos:** imagens em estágios, sem root, com sistema de arquivos só de leitura, banco numa rede sem saída e segredos fora do Git.
 
-Detalhes e justificativas em [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+Detalhes e justificativas em [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), que inclui as 14 decisões técnicas com as alternativas descartadas.
 
 ## Como executar
 
-Pré-requisitos: Java 21 e Docker.
+### Com Docker (caminho principal)
+
+Pré-requisito: só o Docker. Não é preciso instalar Java nem Node.
 
 ```bash
+cp .env.example .env     # preencha as quatro variáveis, o arquivo fica fora do git
+docker compose up --build
+```
+
+Abra <http://localhost:8080> e entre com o `STOCKFLOW_ADMIN_EMAIL` e a `STOCKFLOW_ADMIN_PASSWORD` do `.env`. O administrador é criado na primeira subida, e a partir dele se cadastram os outros usuários, as categorias e os produtos.
+
+- O compose sobe o PostgreSQL, a API e a aplicação web servida pelo nginx, cada um esperando o anterior ficar saudável. A primeira construção leva alguns minutos, e as seguintes reaproveitam o cache.
+- Documentação da API: <http://localhost:8080/swagger-ui.html>.
+- Só a porta da aplicação é publicada, e só em `localhost`. Para usar outra porta, defina `STOCKFLOW_WEB_PORT` no `.env`.
+- `docker compose down` para tudo e mantém os dados no volume. `docker compose down -v` apaga os dados.
+
+### Modo de desenvolvimento
+
+Pré-requisitos: Java 21, Node 26 e Docker.
+
+```bash
+# terminal 1: api na porta 8080, com o postgresql do backend/compose.yaml (porta 5433)
 cd backend
 export STOCKFLOW_JWT_SECRET="$(openssl rand -base64 48)"   # obrigatório, mínimo de 32 caracteres
 export STOCKFLOW_ADMIN_EMAIL=admin@stockflow.local         # primeiro ADMIN, criado na subida
 export STOCKFLOW_ADMIN_PASSWORD='<sua senha, de 10 caracteres a 72 bytes>'
-./mvnw spring-boot:run   # sobe o PostgreSQL (porta 5433) e a API (porta 8080)
-./mvnw verify            # build e testes
+./mvnw spring-boot:run
+
+# terminal 2: aplicação web em http://localhost:4200, que encaminha /api para a porta 8080
+cd frontend
+npm ci
+npx ng serve
 ```
 
-- Health check: <http://localhost:8080/actuator/health>
+- Health check da API: <http://localhost:8080/actuator/health>
 - Documentação da API: <http://localhost:8080/swagger-ui.html>
-- Painel: `GET /api/v1/dashboard` (ADMIN e MANAGER), com `from` e `to` opcionais e período padrão de 30 dias
+
+## Testes
+
+| Tipo | O que cobre | Como rodar | Números |
+| ---- | ----------- | ---------- | ------- |
+| Unitários e de integração do backend | Regras de negócio (TDD) e cada endpoint contra **PostgreSQL real via Testcontainers**: caminho feliz, validação (`400`), autorização por perfil (`401`/`403`) e regra violada (`409`/`422`) | `cd backend && ./mvnw verify` | 1004 testes, 0 falhas |
+| Concorrência | CT-01 a CT-15: requisições disparadas ao mesmo tempo, conferindo saldo final, número de movimentações, cadeia de saldos, sessões, último admin, categorias, CNPJ único, edição simultânea e painel coerente | parte do `verify` | 15 cenários em 107 testes. Cada lock foi removido temporariamente para provar que o teste correspondente falha |
+| Contrato | Matriz de permissões do PRD por endpoint e por perfil, e documentação OpenAPI completa em toda operação | parte do `verify` | Endpoint novo sem linha na matriz ou sem documentação reprova o build |
+| Modularidade | Spring Modulith: nenhum módulo usa o `internal/` de outro, sem ciclos | parte do `verify` | 7 módulos |
+| Carga | k6 com 20 usuários virtuais sobre 1 milhão de movimentações, mais 8 verificações de integridade do banco | `backend/perf/run.sh` | Ver [Desempenho](#desempenho) |
+| Aplicação web | Vitest com respostas HTTP simuladas: telas, sessão, interceptor, intenção de idempotência, formatação, guardas e acessibilidade | `cd frontend && npx ng test --watch=false` | 382 testes em 42 arquivos |
+| Ponta a ponta | Playwright (Chromium) contra API e banco descartáveis: fluxos de cada perfil, duas abas, rede cortada, edição concorrente e quatro fluxos só com o teclado | `cd frontend && e2e/run.sh` | 31 cenários, cerca de 1 minuto |
+| Ponta a ponta nas imagens | A mesma suíte contra a stack do compose, pelo nginx, mais cabeçalhos de segurança e de cache, rota funda e contêineres sem root | `cd frontend && e2e/run.sh --compose` | 31 cenários, cerca de 1 min 30 s com a subida |
+
+Os scripts de ponta a ponta sobem tudo num ambiente descartável, com segredos gerados a cada rodada, e derrubam tudo no fim.
+
+O CI tem três workflows: `./mvnw verify` no backend, testes e build da aplicação web, e a construção das duas imagens Docker.
 
 ## Desempenho
 
@@ -84,6 +139,20 @@ perf/run.sh       # 3 minutos por padrão (LOAD_DURATION=20s para uma fumaça)
 
 O `run.sh` imprime a tabela por grupo, confere a integridade do banco e sai com código diferente de zero se alguma meta ou verificação falhar. Os resultados completos ficam em `backend/perf/results/`.
 
+### Na tela
+
+Com a mesma massa de 1 milhão de movimentações e um usuário por vez, cada tela mostra os dados entre 106 e 210 ms (mediana de 5 rodadas), e o pior caso foi de 235 ms, ao recarregar o Dashboard. A meta era 2 s. A mesma medição conferiu 8 números da tela contra o JSON da API, como o valor do estoque, um saldo em quilo com 3 casas e preços com 4 casas, e todos bateram, sem casa perdida.
+
+## Boas práticas
+
+- **TDD nas regras de negócio:** o teste nasce antes do código e precisa falhar primeiro. Todo bug corrigido ganha um teste de regressão, e nenhum teste é afrouxado para passar.
+- **Decisões registradas:** cada decisão difícil de desfazer virou um ADR com contexto, alternativas e consequências, resumidos no [ARCHITECTURE.md](docs/ARCHITECTURE.md#decisões).
+- **Desenvolvimento guiado por especificação:** cada fase passou por especificar, esclarecer ambiguidades, planejar, quebrar em tarefas, analisar a consistência e só então implementar, com o Spec Kit. A especificação cita os requisitos e as regras do PRD.
+- **Resultados publicados como medidos:** a meta do painel sob carga não foi atendida, e o README mostra o número real e a causa em vez de afrouxar a meta.
+- **Commits pequenos** em Conventional Commits, um por mudança lógica.
+- **Nenhum segredo no repositório:** a API não sobe sem o segredo do JWT, o compose recusa subir sem o `.env`, e os testes geram segredos a cada rodada.
+- **Imagens Docker** em estágios, com versões fixadas, sem root e com verificação de saúde. O CI constrói as imagens a cada mudança.
+
 ## Progresso
 
 - [x] Especificação, regras de negócio e decisões de arquitetura
@@ -114,5 +183,16 @@ O `run.sh` imprime a tabela por grupo, confere a integridade do banco e sai com 
   - Massa de referência de 1 milhão de movimentações, gerada só em banco local e conferida por 8 verificações de integridade
   - Teste de carga com k6: consultas e escritas dentro da meta, saídas concorrentes íntegras, **painel acima de 1 s** (resultado acima)
   - 998 testes verdes em `./mvnw verify`
-- [ ] Frontend Angular
-- [ ] Docker Compose completo e deploy
+- [x] Frontend Angular
+  - Login, sessão restaurada ao recarregar, renovação única entre abas e saída em todas as abas
+  - Estoque, movimentações (entrada, saída e ajuste por contagem) e histórico com filtros, com chave de idempotência por intenção
+  - Produtos, categorias em árvore e fornecedores, com conflito de edição e erros do servidor no campo certo
+  - Dashboard, usuários, auditoria e troca da própria senha
+  - Menu e telas por perfil, acessibilidade pelo teclado e título por tela
+  - API com campos de leitura para a tela (nomes de produto e de autor) e cookie de renovação que vale até fechar o navegador
+  - 382 testes Vitest e 31 cenários de ponta a ponta com Playwright
+- [x] Docker Compose completo
+  - `compose.yaml` na raiz com PostgreSQL, API e aplicação web atrás do nginx, numa origem só
+  - Imagens em estágios, sem root, com sistema de arquivos só de leitura e verificação de saúde
+  - Suíte de ponta a ponta verde contra as imagens, e construção das imagens no CI
+- [ ] Deploy de demonstração com HTTPS
