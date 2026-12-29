@@ -1,0 +1,90 @@
+# stack completa: docker compose up --build (adr-0014)
+# os segredos vêm do .env, copiado de .env.example, que fica fora do git
+name: stockflow
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "3"
+
+services:
+  db:
+    image: postgres:18.7-alpine3.25
+    environment:
+      POSTGRES_DB: stockflow
+      POSTGRES_USER: stockflow
+      POSTGRES_PASSWORD: ${STOCKFLOW_DB_PASSWORD:?defina STOCKFLOW_DB_PASSWORD no .env}
+    volumes:
+      - db-data:/var/lib/postgresql
+    networks: [data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U stockflow -d stockflow"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    security_opt: [no-new-privileges:true]
+    deploy:
+      resources:
+        limits:
+          memory: 512m
+    restart: unless-stopped
+    logging: *logging
+
+  api:
+    build: ./backend
+    image: stockflow-api
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/stockflow
+      SPRING_DATASOURCE_USERNAME: stockflow
+      SPRING_DATASOURCE_PASSWORD: ${STOCKFLOW_DB_PASSWORD:?defina STOCKFLOW_DB_PASSWORD no .env}
+      STOCKFLOW_JWT_SECRET: ${STOCKFLOW_JWT_SECRET:?defina STOCKFLOW_JWT_SECRET no .env}
+      STOCKFLOW_ADMIN_EMAIL: ${STOCKFLOW_ADMIN_EMAIL:?defina STOCKFLOW_ADMIN_EMAIL no .env}
+      STOCKFLOW_ADMIN_PASSWORD: ${STOCKFLOW_ADMIN_PASSWORD:?defina STOCKFLOW_ADMIN_PASSWORD no .env}
+      # atrás do nginx, para o swagger anunciar o endereço público e não o do contêiner
+      SERVER_FORWARD_HEADERS_STRATEGY: framework
+    depends_on:
+      db:
+        condition: service_healthy
+    # a verificação de saúde vem da imagem (/actuator/health)
+    networks: [data, web]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    deploy:
+      resources:
+        limits:
+          memory: 768m
+    restart: unless-stopped
+    logging: *logging
+
+  web:
+    build: ./frontend
+    image: stockflow-web
+    depends_on:
+      api:
+        condition: service_healthy
+    # só a web é publicada, e só no localhost: o cookie de renovação é Secure e fora do localhost exige https
+    ports:
+      - "127.0.0.1:${STOCKFLOW_WEB_PORT:-8080}:8080"
+    networks: [web]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    deploy:
+      resources:
+        limits:
+          memory: 64m
+    restart: unless-stopped
+    logging: *logging
+
+networks:
+  # o banco fica numa rede sem saída para fora, alcançável só pela api
+  data:
+    internal: true
+  web:
+
+volumes:
+  db-data:
