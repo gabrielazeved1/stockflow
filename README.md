@@ -61,6 +61,14 @@ Abra <http://localhost:8080> e entre com o `STOCKFLOW_ADMIN_EMAIL` e a `STOCKFLO
 - Só a porta da aplicação é publicada, e só em `localhost`. Para usar outra porta, defina `STOCKFLOW_WEB_PORT` no `.env`.
 - `docker compose down` para tudo e mantém os dados no volume. `docker compose down -v` apaga os dados.
 
+Para ver as telas com dados, rode com a stack no ar:
+
+```bash
+scripts/demo-data.sh
+```
+
+O script cria, pela própria API, um gerente e um operador, 7 categorias, 3 fornecedores, 10 produtos (alguns a granel) e as movimentações de abertura: compras, vendas, perda, avaria, devolução e um ajuste por contagem. Três produtos ficam abaixo do mínimo. Os novos usuários são `gerente@stockflow.local` e `operador@stockflow.local`, com a mesma senha do admin. O script só fala com o `localhost` e recusa um banco que já tenha produtos.
+
 ### Modo de desenvolvimento
 
 Pré-requisitos: Java 21, Node 26 e Docker.
